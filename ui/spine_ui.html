@@ -220,17 +220,9 @@ table.hosts td.hid { font-family: var(--mono); font-weight: 600; white-space: no
 .composer { display: flex; flex-direction: column; gap: 8px; }
 
 /* assurance */
-.ladder { display: flex; flex-direction: column; }
-.rung { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 7px 4px 7px 16px; border-top: 1px solid var(--line); }
-.rung:last-child { border-bottom: 1px solid var(--line); }
-.rung .bar { position: absolute; left: 0; top: 9px; bottom: 9px; width: 4px; border-radius: 2px; background: var(--c); }
-.rung .ev { color: var(--c); font-size: 12.5px; }
-.rung .cnt { font-family: var(--mono); font-size: 12px; color: var(--muted); }
-.rung.zero .bar { opacity: .35; }
-.rung.ceil { background: var(--sel); }
-.rung .badge { font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em; font-weight: 800; margin-left: 10px; color: var(--ink); }
+.ceil-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.ceil-line .lbl { margin: 0; min-width: 48px; }
 .ceil-note { margin-top: 8px; font-size: 13.5px; color: var(--muted); }
-.axis + .axis { margin-top: 22px; }
 
 /* messages */
 details.msgs { border-top: 1px solid var(--line); padding-top: 12px; }
@@ -452,7 +444,6 @@ const ICON = {
 let snap = null;
 let draft = { traceId: null, choice: null, text: "", clientId: null };   // unsent ruling survives re-renders
 const openItems = new Set(), openBoundary = new Set(), openProps = new Set();
-const openLadders = new Set();   // axes the user expanded while they still hold no real evidence
 let drawerOpen = false, msgsOpen = null;   // msgsOpen null: open while a message awaits the agent
 const VIEWS = ["session", "ledger", "assurance"];
 let view = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "session";
@@ -868,7 +859,7 @@ function evidenceMatrix(st, props, cons, rest, emptyText) {
     })));
   let foot = null;
   if (graded.length) {
-    const held = ax => { const ceil = st.evidence_ceiling[ax], ids = graded.filter(i => i.status === "active" && i[ax + "_evidence"] === ceil).map(i => i.id);
+    const held = ax => { const { ceil, ids } = ceilingHeld(st, graded, ax);
       return (ax === "spec" ? "model " : "code ") + ceil + (ids.length ? ", held by " + ids.slice(0, 6).join(", ") + (ids.length > 6 ? " and " + (ids.length - 6) + " more" : "") : ""); };
     foot = el("tfoot", {}, el("tr", {}, el("th", { scope: "row" }, el("div", { class: "h", text: "Ceiling" }), el("div", { class: "d", text: held("spec") + " · " + held("impl") })),
       ...cols.map(c => el("td", { class: c.first ? "div" : null }, el("br")))));
@@ -883,6 +874,23 @@ function evidenceMatrix(st, props, cons, rest, emptyText) {
   const others = rest.length ? el("div", { class: "mx-rest" }, el("span", { class: "lbl", text: "No evidence axes" }),
     ...rest.map(i => el("span", {}, chip(i.id), " ", el("span", { text: splitTitle(i.text)[0] })))) : null;
   return el("div", {}, legend, table, others);
+}
+// The axis's ceiling and the active rules sitting at it: raise those to raise the whole spec.
+function ceilingHeld(st, graded, ax) {
+  const ceil = st.evidence_ceiling[ax];
+  return { ceil, ids: graded.filter(i => i.status === "active" && i[ax + "_evidence"] === ceil).map(i => i.id) };
+}
+// Session, in Persist and Quint: what holds the spec back, one line per axis, with the way into the full matrix.
+function ceilingSummary(st) {
+  const byId = items(), graded = st.property_order.map(id => byId.get(id)).concat(st.items.filter(i => i.kind === "C" && i.status === "active"));
+  const line = (ax, name) => {
+    const { ceil, ids } = ceilingHeld(st, graded, ax);
+    return el("div", { class: "ceil-line" }, el("span", { class: "lbl", text: name }), el("span", { class: "ev", title: EV_HOW[ceil], text: ceil }),
+      ids.length ? el("span", { class: "row", style: "gap:4px" }, "held by", ...ids.slice(0, 8).map(chip), ids.length > 8 ? " and " + (ids.length - 8) + " more" : null) : null);
+  };
+  return el("section", { class: "blk" }, el("div", { class: "kicker" }, el("span", { class: "grow", text: "Evidence ceiling" }),
+      el("button", { class: "ghost", onclick: () => setView("assurance") }, "Open Assurance →")),
+    graded.length ? [line("spec", "Model"), line("impl", "Code")] : el("p", { class: "hint", style: "margin:0", text: "No properties or constraints yet." }));
 }
 const MX_DESC = "One row per property and constraint. A filled cell is a level the rule has reached: solid for the model, tinted for the code. Click an ID to read the rule.";
 
@@ -969,7 +977,7 @@ function renderSession() {
   } else {
     const t = liveTrace();
     parts.push(toolbar(st), ...(t ? (t.status === "open" ? openTrace(t) : ruledTrace(t)) : [emptyCard(st)]));
-    if (st.phase === "persist" || st.phase === "quint") parts.push(el("section", { class: "blk" }, el("div", { class: "kicker", text: "Assurance" }), ...assuranceAxes(st)));
+    if (st.phase === "persist" || st.phase === "quint") parts.push(ceilingSummary(st));
   }
   const m = messagesCard(st);
   if (m) parts.push(m);
@@ -1073,7 +1081,7 @@ function emptyCard(st) {
     adversary: "Waiting for the next scenario from the adversary.",
     audit: "Audit: the agent is re-checking each constraint with fresh boundary cases.",
     persist: "The spec is frozen. Ask for changes or move on to an executable Quint model.",
-    quint: "Quint phase: the Assurance panel below fills in as real tool runs complete.",
+    quint: "Quint phase: the evidence ceiling below rises as real tool runs complete.",
   }[st.phase];
   const pending = new Set(st.messages.filter(m => m.kind === "phase_request" && m.status !== "answered").map(m => m.ref));
   const btnLabel = { adversary: st.phase === "seed" ? "Draft looks right: start the adversary" : "Reopen the adversary",
@@ -1088,36 +1096,6 @@ async function requestPhase(p) {
   try { await send({ type: "send_message", kind: "phase_request", ref: p, text: "", client_msg_id: clientId() }); toast("Asked the agent"); }
   catch (e) { toast("Not sent: " + e.message); }
   finally { busy = false; render(); }
-}
-function assuranceAxes(st) {
-  const graded = st.items.filter(i => i.status === "active" && (i.kind === "P" || i.kind === "C"));
-  const out = [];
-  for (const [ax, name, labels] of AXES) {
-    const key = ax + "_evidence";
-    const by = Object.fromEntries(labels.map(l => [l, graded.filter(i => i[key] === l)]));
-    const ceil = st.evidence_ceiling[ax];
-    // Until something on this axis rises above its floor, every rung but the floor is empty: show the floor alone.
-    const bare = graded.length > 0 && by[labels[0]].length === graded.length;
-    const shown = bare && !openLadders.has(ax) ? [labels[0]] : labels.slice().reverse();
-    const ladder = el("div", { class: "ladder" }, ...shown.map(l => {
-      const n = by[l].length, isCeil = l === ceil && graded.length > 0;
-      return el("div", { class: "rung" + (n ? "" : " zero") + (isCeil ? " ceil" : ""), style: "--c:" + EV_COLOR[l], title: EV_HOW[l] },
-        el("span", { class: "bar" }),
-        el("span", {}, el("span", { class: "ev", text: l }), isCeil ? el("span", { class: "badge", text: "ceiling" }) : null),
-        el("span", { class: "cnt", text: n ? n + (n === 1 ? " rule" : " rules") : "–" }));
-    }));
-    let note;
-    if (!graded.length) note = "No properties or constraints yet.";
-    else if (by[labels[0]].length === graded.length) note = ax === "spec"
-      ? "Everything is agreed in conversation so far. Labels move up only after real Quint runs and mutation tests."
-      : "No code evidence yet. Labels move up only after real test, conformance, DST, or proof runs.";
-    else note = "Held at " + ceil + " by " + by[ceil].map(i => i.id).join(", ") + ". Raise those to raise the whole spec.";
-    const head = el("div", { class: "row", style: "margin-bottom:6px" }, el("span", { class: "lbl grow", text: name }),
-      bare ? el("button", { class: "ghost", "aria-expanded": openLadders.has(ax) ? "true" : "false", onclick: () => { toggle(openLadders, ax); render(); } },
-        openLadders.has(ax) ? "Hide empty levels" : "Show all " + labels.length + " levels") : null);
-    out.push(el("div", { class: "axis" }, head, ladder, el("div", { class: "ceil-note", text: note })));
-  }
-  return out;
 }
 // Assurance: the evidence matrix over every active property and constraint, unfiltered by the Ledger's search.
 function renderAssuranceView() {
