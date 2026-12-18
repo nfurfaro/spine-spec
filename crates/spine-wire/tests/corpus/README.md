@@ -12,8 +12,8 @@ How it was generated:
   CPython 3.14.4.
 - Reference: `oracle/spine_core.py` with SHA-1 `e75bf4a5dab4cb718401a353a8e7033f1a1aa275`: the
   core of the original, unpublished Python implementation (SHA-1
-  `9244ccb289a4981993c855d9ccdb08e7f40766d0`) with the four bug fixes listed below. This is corpus version 2 (`"corpus_version": 2` in the meta
-  line).
+  `9244ccb289a4981993c855d9ccdb08e7f40766d0`) with the four bug fixes listed below. That produced corpus version 2; version 3 (`"corpus_version": 3`
+  in the meta line) then edits 53 timestamp cases by hand (see the end of this file).
 - Seeds: walks use `random.Random(seed)` for `seed in range(500)` (500 walks, 52,400 steps); the
   JSON, timestamp and OSC tables use `random.Random(7501)`. The first line (`"kind": "meta"`) records
   the same.
@@ -68,3 +68,16 @@ Cases exercising each in the 500-walk corpus (v1 -> v2):
 The walk mutator also gained a `{"a": 1}` command type (v1 only used `[]` live), which shifts the
 random stream: v2 walks are not step-for-step comparable to v1 walks, though seeds and step counts
 (52,400) are unchanged.
+
+## Version 3: timestamps take ASCII digits only
+
+The reference parsed timestamps with Python's `\d`, which matches any Unicode decimal digit. spine
+now accepts ASCII `0-9` only. With no Python left to regenerate from, the change was made by
+editing the corpus in place:
+
+- The `epoch` line: the 53 cases (of 284) whose `iso` contains a non-ASCII decimal digit now expect
+  `SpineInvalid`, `timestamp '<iso>' is not ISO-8601 with an offset`. 52 were accepted in v2; one
+  (`2026-١٣-01T00:00:00Z`) was already invalid, as out of range, and now fails earlier.
+- The `meta` line: `corpus_version` is 3 and the note says so.
+- Every other line is byte-identical to v2. No walk, JSON or OSC case contains such a timestamp
+  (checked by scanning the decompressed corpus), and the parity test passes unchanged.

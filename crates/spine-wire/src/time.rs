@@ -1,12 +1,11 @@
 //! ISO-8601 timestamps with an explicit offset, parsed exactly as the reference does.
 //!
 //! The reference full-matches `(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?(Z|[+-]\d{2}:\d{2})`
-//! with Python's `re`: `\d` is any Unicode decimal digit, and nothing may follow (not even a final
-//! `"\n"`). Day 31 is accepted in every month and second 60 is accepted; the offset is not
+//! with `\d` restricted to ASCII `0-9` (corpus v3; the Python reference accepted any Unicode decimal
+//! digit), and nothing may follow (not even a final `"\n"`). Day 31 is accepted in every month and second 60 is accepted; the offset is not
 //! range-checked.
 
 use crate::pyjson::repr_str;
-use spine_core::pyunicode::decimal_value;
 use spine_core::{SpineError, Timestamp};
 
 struct Cursor<'a> {
@@ -18,8 +17,11 @@ impl Cursor<'_> {
     fn digits(&mut self, n: usize) -> Option<i64> {
         let mut v: i64 = 0;
         for _ in 0..n {
-            let d = decimal_value(*self.s.get(self.i)?)?;
-            v = v * 10 + i64::from(d);
+            let c = *self.s.get(self.i)?;
+            if !c.is_ascii_digit() {
+                return None;
+            }
+            v = v * 10 + i64::from(u32::from(c) - u32::from('0'));
             self.i += 1;
         }
         Some(v)
@@ -61,7 +63,7 @@ fn match_iso(body: &[char]) -> Option<Fields> {
     if c.s.get(c.i) == Some(&'.') {
         c.i += 1;
         let start = c.i;
-        while c.s.get(c.i).copied().and_then(decimal_value).is_some() {
+        while c.s.get(c.i).is_some_and(char::is_ascii_digit) {
             c.i += 1;
         }
         let n = c.i - start;
@@ -163,10 +165,10 @@ mod tests {
         );
         assert!(epoch_seconds("2026-01-01T00:00:00+05:30\n").is_err());
         assert!(epoch_seconds("2026-01-01T00:00:00.1234567890Z").is_err());
-        assert_eq!(
-            epoch_seconds("\u{662}\u{660}\u{662}\u{666}-01-01T00:00:00Z"),
-            Ok(1_767_225_600)
-        );
+        // ASCII digits only (corpus v3): Arabic-Indic, fullwidth and superscript digits are not ISO-8601.
+        assert!(epoch_seconds("\u{662}\u{660}\u{662}\u{666}-01-01T00:00:00Z").is_err());
+        assert!(epoch_seconds("2026-01-01T00:00:00.\u{ff11}Z").is_err());
+        assert!(epoch_seconds("2026-01-01T00:00:00+0\u{b2}:00").is_err());
         assert_eq!(
             epoch_seconds("2026-13-01T00:00:00Z"),
             Err(SpineError::Invalid(

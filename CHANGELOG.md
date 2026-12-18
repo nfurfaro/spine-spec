@@ -25,6 +25,14 @@ that stops an existing log from replaying is a breaking change.
 - CI on Linux and macOS: formatting, clippy, and the Rust tests (including both frozen
   corpora).
 
+### Changed (behaviour; parity corpus v3)
+
+- Timestamps take ASCII digits `0-9` only. The Python reference accepted any Unicode
+  decimal digit (`٢٠٢٦-…`, `２026-…`); those are now `not ISO-8601 with an offset`
+  (exit 2; exit 3 on replay). spine and `spine.py` always wrote ASCII timestamps, so
+  only a hand-edited log can be affected. The parity corpus is version 3: 53 of the
+  284 timestamp cases were edited deliberately; no walk changed.
+
 ### Changed (behaviour; parity corpus v2)
 
 - Replaying a log entry with an unknown `actor` is a corrupt-log error (exit 3) naming
