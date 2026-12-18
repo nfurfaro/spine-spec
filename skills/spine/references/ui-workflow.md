@@ -1,6 +1,6 @@
 # /spine UI: Command Reference
 
-The `spine` binary must be on `PATH`; build it from source with cargo (see the [README](https://github.com/OWNER/spine-spec#install)).
+The `spine` binary must be on `PATH`; build it from source with cargo (see the [README](https://github.com/nfurfaro/spine-spec#install)).
 
 All agent changes go through `spine do --root <repo> [--name <spec>] --json '<command>'`. In a repo with several specs, pass the same `--name` to every command (`serve`, `do`, `inbox`, `wait`, `status`, `render`, `stop`): `--name billing` means `docs/spec/billing.events.jsonl`, `docs/spec/billing_ledger.md`, and `.spine/billing/`. `spine api list` lists every command (and the exit codes); `spine api describe <type>` prints its fields and a working example, from the same table the parser enforces. Pass a JSON list to apply several in order; each is its own transaction, and on failure the error names which one stopped and how many were applied. Unknown fields are rejected.
 

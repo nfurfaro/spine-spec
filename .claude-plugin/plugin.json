@@ -6,8 +6,8 @@
   "author": {
     "name": "Nick Furfaro"
   },
-  "homepage": "https://github.com/OWNER/spine-spec",
-  "repository": "https://github.com/OWNER/spine-spec",
+  "homepage": "https://github.com/nfurfaro/spine-spec",
+  "repository": "https://github.com/nfurfaro/spine-spec",
   "license": "MIT OR Apache-2.0",
   "keywords": ["specification", "invariants", "state-machine", "quint", "verus", "formal-methods"]
 }

@@ -39,7 +39,7 @@ The full method is in [`skills/spine/SKILL.md`](skills/spine/SKILL.md), and ther
 spine runs on **macOS and Linux**. There are no prebuilt binaries yet: build it from source with Rust **1.85 or later** ([rustup](https://rustup.rs)).
 
 ```sh
-git clone https://github.com/OWNER/spine-spec
+git clone https://github.com/nfurfaro/spine-spec
 cd spine-spec
 cargo install --path crates/spine     # installs `spine` into ~/.cargo/bin
 ```
@@ -65,7 +65,7 @@ The optional later phases need their own tools, which spine never installs for y
 Add this repository as a plugin marketplace and install the plugin, from inside Claude Code:
 
 ```text
-/plugin marketplace add OWNER/spine-spec
+/plugin marketplace add nfurfaro/spine-spec
 /plugin install spine@spine-spec
 ```
 
