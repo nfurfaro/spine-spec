@@ -318,6 +318,26 @@ details.msgs[open] > summary { margin-bottom: 12px; }
 .burst svg.dim .seg { opacity: .35; }
 .burst svg.dim .seg.on { opacity: 1; }
 .burst svg .seg.pick { stroke: var(--ink); stroke-width: 2; }
+/* Ring colours come from the segment's kind (--k). Light: the kind's colour thinned over the paper. Dark: alpha over a
+   near-black ground turns yellow olive and orange rust, so dark keeps each kind's lightness and lowers its chroma. */
+.burst svg .kseg { fill: var(--k); }
+.burst svg .iseg { fill: var(--k); fill-opacity: .62; }
+.burst svg .iseg.gone { fill-opacity: .25; }
+.burst svg .oseg { fill: var(--k); }
+.burst svg .oseg.spec { fill-opacity: .38; }
+.burst svg .oseg.impl { fill-opacity: .22; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .burst svg :is(.iseg, .oseg) { fill-opacity: 1; }
+  :root:not([data-theme="light"]) .burst svg .iseg { fill: oklch(from var(--k) l calc(c * .5) h); }
+  :root:not([data-theme="light"]) .burst svg .iseg.gone { fill: oklch(from var(--k) calc(l * .5) calc(c * .3) h); }
+  :root:not([data-theme="light"]) .burst svg .oseg.spec { fill: oklch(from var(--k) l calc(c * .75) h); }
+  :root:not([data-theme="light"]) .burst svg .oseg.impl { fill: oklch(from var(--k) l calc(c * .45) h); }
+}
+:root[data-theme="dark"] .burst svg :is(.iseg, .oseg) { fill-opacity: 1; }
+:root[data-theme="dark"] .burst svg .iseg { fill: oklch(from var(--k) l calc(c * .5) h); }
+:root[data-theme="dark"] .burst svg .iseg.gone { fill: oklch(from var(--k) calc(l * .5) calc(c * .3) h); }
+:root[data-theme="dark"] .burst svg .oseg.spec { fill: oklch(from var(--k) l calc(c * .75) h); }
+:root[data-theme="dark"] .burst svg .oseg.impl { fill: oklch(from var(--k) l calc(c * .45) h); }
 .burst .side { flex: 1; min-width: 0; width: 100%; display: flex; flex-direction: column; gap: 14px; }
 .legend { display: flex; flex-direction: column; }
 .legend button { box-shadow: none; border-radius: 6px; display: flex; align-items: center; gap: 10px; padding: 6px 8px; font-size: 14px; text-align: left; }
@@ -852,7 +872,7 @@ function sunburst(st, pool, ctx) {
     const m = counts[k];
     if (m) {
       const a0 = k0, a1 = k0 + m * per;
-      segs.push(svg("path", { class: "seg kseg" + (selKind === k ? " on pick" : ""), d: arcPath(R.k0, R.k1, a0 + (m === n ? 0 : pad), a1 - (m === n ? 0 : pad)), style: "fill:" + KIND[k].c,
+      segs.push(svg("path", { class: "seg kseg" + (selKind === k ? " on pick" : ""), d: arcPath(R.k0, R.k1, a0 + (m === n ? 0 : pad), a1 - (m === n ? 0 : pad)), style: "--k:" + KIND[k].c,
         onclick: () => { lxSel = { kind: k }; render(); }, onpointerenter: () => preview({ kind: k }) },
         svg("title", { text: KIND[k].short + ": " + m })));
       k0 = a1;
@@ -861,15 +881,15 @@ function sunburst(st, pool, ctx) {
   for (const i of pool) {
     const a0 = a + (n > 1 ? pad : 0), a1 = a + per - (n > 1 ? pad : 0), on = selItem === i.id || selKind === i.kind;
     const gone = i.status !== "active";
-    items.push(svg("path", { class: "seg iseg" + (on ? " on" : "") + (selItem === i.id ? " pick" : ""), id: "sb-" + i.id, d: arcPath(R.i0, R.i1, a0, a1),
-      style: "fill:" + KIND[i.kind].c, "fill-opacity": gone ? .25 : .62, role: "button", tabindex: i.id === focusId ? 0 : -1,
+    items.push(svg("path", { class: "seg iseg" + (gone ? " gone" : "") + (on ? " on" : "") + (selItem === i.id ? " pick" : ""), id: "sb-" + i.id, d: arcPath(R.i0, R.i1, a0, a1),
+      style: "--k:" + KIND[i.kind].c, role: "button", tabindex: i.id === focusId ? 0 : -1,
       "aria-label": itemLabel(i), "aria-pressed": selItem === i.id ? "true" : "false", "data-id": i.id,
       onclick: () => pick(i.id), onfocus: () => { if (!lxSel || lxSel.item !== i.id) pick(i.id); },
       onpointerenter: () => preview({ item: i.id }), onkeydown: e => segKey(e, pool, i.id) }, svg("title", { text: i.id })));
     if (i.kind === "P" || i.kind === "C") {
-      if (i.spec_evidence !== FLOOR.spec) outer.push(svg("path", { class: "oseg" + (on ? " on" : ""), d: arcPath(R.s0, R.s1, a0, a1), style: "fill:" + KIND[i.kind].c, "fill-opacity": .38, "aria-hidden": "true" },
+      if (i.spec_evidence !== FLOOR.spec) outer.push(svg("path", { class: "oseg spec" + (on ? " on" : ""), d: arcPath(R.s0, R.s1, a0, a1), style: "--k:" + KIND[i.kind].c, "aria-hidden": "true" },
         svg("title", { text: i.id + " model: " + i.spec_evidence })));
-      if (i.impl_evidence !== FLOOR.impl) outer.push(svg("path", { class: "oseg" + (on ? " on" : ""), d: arcPath(R.m0, R.m1, a0, a1), style: "fill:" + KIND[i.kind].c, "fill-opacity": .22, "aria-hidden": "true" },
+      if (i.impl_evidence !== FLOOR.impl) outer.push(svg("path", { class: "oseg impl" + (on ? " on" : ""), d: arcPath(R.m0, R.m1, a0, a1), style: "--k:" + KIND[i.kind].c, "aria-hidden": "true" },
         svg("title", { text: i.id + " code: " + i.impl_evidence })));
     }
     a += per;
