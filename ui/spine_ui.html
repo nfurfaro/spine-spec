@@ -818,8 +818,9 @@ function renderExplorer() {
       sec("sec-M", "Missing concepts · it depends", "What the state had to learn", KIND.M.d, list(rows("M")), KIND.M.c),
       sec("sec-D", "Decisions", "One-way doors", KIND.D.d, list(rows("D")), KIND.D.c));
   } else {
-    parts.push(evidenceMatrix(st, props.filter(itemMatches), ofKind("C").filter(itemMatches),
-      ["F", "M", "D"].flatMap(k => ofKind(k).filter(itemMatches)), sec));
+    parts.push(sec("sec-matrix", "Evidence", "How far each rule has been checked", MX_DESC,
+      evidenceMatrix(st, props.filter(itemMatches), ofKind("C").filter(itemMatches), ["F", "M", "D"].flatMap(k => ofKind(k).filter(itemMatches)),
+        lxQuery ? "Nothing matches your search." : "No properties or constraints yet.")));
   }
   const tRows = st.traces.slice().reverse().filter(t => matches(t.title, t.expected, t.actual, ...t.steps)).map(t => el("div", { class: "scn", id: "lx-" + t.id },
     el("span", { class: "n", text: t.id }),
@@ -848,7 +849,7 @@ function renderExplorer() {
 // A level is filled when the item has reached it; the row reads left to right as checking climbs.
 const MX_SHORT = { "quint-simulated": "simulated", "mutant-tested": "mutants", "model-checked": "checked",
   "unit-tested": "unit", "itf-conformance": "ITF", "DST/fuzzed": "DST/fuzz", "proved": "proved" };
-function evidenceMatrix(st, props, cons, rest, sec) {
+function evidenceMatrix(st, props, cons, rest, emptyText) {
   const cols = AXES.flatMap(([ax, name, labels]) => labels.slice(1).map((l, ix) => ({ ax, name, l, rank: ix + 1, first: ix === 0 && ax === "impl" })));
   const rank = (ax, i) => AXES.find(a => a[0] === ax)[2].indexOf(i[ax + "_evidence"]);
   const graded = props.concat(cons);
@@ -878,13 +879,12 @@ function evidenceMatrix(st, props, cons, rest, sec) {
   const table = graded.length
     ? el("div", { class: "mx-wrap" }, el("table", { class: "mx", "aria-label": "Evidence by rule" }, el("colgroup", {}, el("col", { style: "width:40%" }), ...cols.map(() => el("col", { style: "width:" + (60 / cols.length).toFixed(3) + "%" }))),
       el("thead", {}, grp, head), el("tbody", {}, ...rows), foot))
-    : el("div", { class: "lx-empty", text: lxQuery ? "Nothing matches your search." : "No properties or constraints yet." });
+    : el("div", { class: "lx-empty", text: emptyText });
   const others = rest.length ? el("div", { class: "mx-rest" }, el("span", { class: "lbl", text: "No evidence axes" }),
     ...rest.map(i => el("span", {}, chip(i.id), " ", el("span", { text: splitTitle(i.text)[0] })))) : null;
-  return sec("sec-matrix", "Evidence", "How far each rule has been checked",
-    "One row per property and constraint. A filled cell is a level the rule has reached: solid for the model, tinted for the code. Click an ID to read the rule.",
-    el("div", {}, legend, table, others));
+  return el("div", {}, legend, table, others);
 }
+const MX_DESC = "One row per property and constraint. A filled cell is a level the rule has reached: solid for the model, tinted for the code. Click an ID to read the rule.";
 
 // ---------------- Session ----------------
 // The draft (boundary, host contracts, ranked properties, taste): the focus in Seed, a drawer afterwards.
@@ -1119,12 +1119,20 @@ function assuranceAxes(st) {
   }
   return out;
 }
+// Assurance: the evidence matrix over every active property and constraint, unfiltered by the Ledger's search.
 function renderAssuranceView() {
-  const st = S();
-  document.getElementById("assurance").replaceChildren(el("div", { class: "column" },
+  const st = S(), byId = items();
+  const props = st.property_order.map(id => byId.get(id)), cons = st.items.filter(i => i.kind === "C" && i.status === "active");
+  const graded = props.concat(cons);
+  const atFloor = ax => graded.length > 0 && graded.every(i => i[ax + "_evidence"] === FLOOR[ax]);
+  const notes = [atFloor("spec") ? "Every rule is agreed in conversation only. Model levels fill in after real Quint runs and mutation tests." : null,
+    atFloor("impl") ? "No code evidence yet. Code levels fill in after real test, conformance, DST, or proof runs." : null].filter(Boolean);
+  document.getElementById("assurance").replaceChildren(el("div", { class: "wide" },
     el("div", { class: "lx-head" }, el("div", { style: "display:flex;flex-direction:column;gap:6px" }, el("h1", { text: "Assurance" }),
-      el("span", { class: "sub", text: "How strongly each property and constraint has been checked, on two independent axes." }))),
-    ...assuranceAxes(st)));
+      el("span", { class: "sub", text: "How strongly each property and constraint has been checked, on two independent axes: the model, and the code against it." }))),
+    el("p", { class: "lx-intro", style: "margin:6px 0 16px", text: MX_DESC }),
+    evidenceMatrix(st, props, cons, [], "No properties or constraints yet. They appear here as you rule on scenarios."),
+    ...notes.map(t => el("p", { class: "ceil-note", text: t }))));
 }
 // Challenges, proposals, and phase requests with the agent's replies; hidden until there is one,
 // open on its own while any is still waiting for the agent.
