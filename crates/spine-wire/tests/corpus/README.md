@@ -12,8 +12,8 @@ How it was generated:
   CPython 3.14.4.
 - Reference: `oracle/spine_core.py` with SHA-1 `e75bf4a5dab4cb718401a353a8e7033f1a1aa275`: the
   core of the original, unpublished Python implementation (SHA-1
-  `9244ccb289a4981993c855d9ccdb08e7f40766d0`) with the four bug fixes listed below. That produced corpus version 2; version 3 (`"corpus_version": 3`
-  in the meta line) then edits 53 timestamp cases by hand (see the end of this file).
+  `9244ccb289a4981993c855d9ccdb08e7f40766d0`) with the four bug fixes listed below. That produced corpus version 2; versions 3 and 4
+  (`"corpus_version"` in the meta line) are hand edits, described at the end of this file.
 - Seeds: walks use `random.Random(seed)` for `seed in range(500)` (500 walks, 52,400 steps); the
   JSON, timestamp and OSC tables use `random.Random(7501)`. The first line (`"kind": "meta"`) records
   the same.
@@ -81,3 +81,10 @@ editing the corpus in place:
 - The `meta` line: `corpus_version` is 3 and the note says so.
 - Every other line is byte-identical to v2. No walk, JSON or OSC case contains such a timestamp
   (checked by scanning the decompressed corpus), and the parity test passes unchanged.
+
+## Version 4: the `claim_messages` hint names `spine`
+
+The `api describe` summary for `claim_messages` said ``prefer `spine.py inbox --claim` ``, the
+Python script's name. It now says ``prefer `spine inbox --claim` ``. Edited in place: the `specs`
+line (one occurrence) and the `meta` line (`corpus_version` 4 and its note). Every other line is
+byte-identical to version 3.
