@@ -265,6 +265,9 @@ fn connections_over_the_cap_are_closed_at_once() {
     }
 }
 
+// Linux only: there RLIMIT_NPROC counts threads, so `ulimit -u 1` stops the server's first thread.
+// On macOS it counts processes alone, the server starts normally, and the test would wait forever.
+#[cfg(target_os = "linux")]
 #[test]
 fn a_thread_that_cannot_start_is_a_typed_error_and_server_json_is_removed() {
     if rustix::process::geteuid().is_root() {
@@ -275,7 +278,7 @@ fn a_thread_that_cannot_start_is_a_typed_error_and_server_json_is_removed() {
     }
     let repo = seeded_repo();
     let root = repo.root_str();
-    let out = Command::new("/bin/bash")
+    let mut child = Command::new("/bin/bash")
         .args([
             "-c",
             "ulimit -u 1 && exec \"$0\" \"$@\"",
@@ -289,8 +292,21 @@ fn a_thread_that_cannot_start_is_a_typed_error_and_server_json_is_removed() {
             "off",
         ])
         .stdin(Stdio::null())
-        .output()
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
         .unwrap();
+    // Bounded: if the limit does not bind (an unusual kernel or sandbox), fail instead of hanging.
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while child.try_wait().unwrap().is_none() {
+        if Instant::now() > deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("serve kept running under `ulimit -u 1`: the thread limit did not bind");
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let out = child.wait_with_output().unwrap();
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert_eq!(out.status.code(), Some(70), "{stderr}");
     let err: Value = serde_json::from_str(stderr.lines().last().unwrap()).unwrap();
