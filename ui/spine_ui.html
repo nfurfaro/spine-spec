@@ -6,11 +6,12 @@
 <title>Spine</title>
 <style>
 /* Paper. Palette from the approved mockup; light text colours darkened where needed for 4.5:1 on every ground they sit on.
-   Dark kind colours carry ~20% more OKLCH chroma than the mockup (same lightness), so sunburst kinds stay distinct;
+   Dark kind colours carry ~20% more OKLCH chroma than the mockup (same lightness), so kinds stay distinct;
    each is still >= 4.68:1 on every dark ground. */
 :root {
   --bg: #f6f3ec; --side: #efebe2; --panel: #fbf9f4; --ink: #26231d; --body: #3d392f; --muted: #655e51; --faint: #b3ab9b;
   --line: #e4dfd4; --sel: #e4dfd4; --mark: #fbe3d0;
+  --prop-fill: #7048e8; --never-fill: #e8590c; --fine-fill: #1c7ed6; --depends-fill: #e8a400; --decision-fill: #0ca678;
   --never: #a8380a; --fine: #1f5fbf; --depends: #7a5c00; --prop: #6b4fbf; --decision: #1d6b6b; --ok: #286b3d; --taste: #655e51;
   --never-soft: #fbe3d0; --fine-soft: #e2e9f5; --depends-soft: #f2e8cc; --prop-soft: #e9e3f5; --decision-soft: #dcebe9;
   --ring: #1f5fbf; --shadow: rgba(38, 35, 29, .16); --scrim: rgba(38, 35, 29, .22);
@@ -24,6 +25,7 @@
   :root:not([data-theme="light"]) {
     --bg: #1b1a17; --side: #171613; --panel: #22201c; --ink: #ece6da; --body: #d3ccbe; --muted: #a39b8a; --faint: #5b564c;
     --line: #34312b; --sel: #2a2823; --mark: #3a2415;
+    --prop-fill: #a887ff; --never-fill: #fe8026; --fine-fill: #7eadff; --depends-fill: #e0b20b; --decision-fill: #54c8bf;
     --never: #fe8026; --fine: #7eadff; --depends: #e0b20b; --prop: #a887ff; --decision: #54c8bf; --ok: #86c99a; --taste: #a39b8a;
     --never-soft: #3a2415; --fine-soft: #1e2736; --depends-soft: #352c14; --prop-soft: #2a2438; --decision-soft: #17302e;
     --ring: #86aef2; --shadow: rgba(0, 0, 0, .5); --scrim: rgba(0, 0, 0, .45);
@@ -33,6 +35,7 @@
 :root[data-theme="dark"] {
   --bg: #1b1a17; --side: #171613; --panel: #22201c; --ink: #ece6da; --body: #d3ccbe; --muted: #a39b8a; --faint: #5b564c;
   --line: #34312b; --sel: #2a2823; --mark: #3a2415;
+  --prop-fill: #a887ff; --never-fill: #fe8026; --fine-fill: #7eadff; --depends-fill: #e0b20b; --decision-fill: #54c8bf;
   --never: #fe8026; --fine: #7eadff; --depends: #e0b20b; --prop: #a887ff; --decision: #54c8bf; --ok: #86c99a; --taste: #a39b8a;
   --never-soft: #3a2415; --fine-soft: #1e2736; --depends-soft: #352c14; --prop-soft: #2a2438; --decision-soft: #17302e;
   --ring: #86aef2; --shadow: rgba(0, 0, 0, .5); --scrim: rgba(0, 0, 0, .45);
@@ -308,45 +311,45 @@ details.msgs[open] > summary { margin-bottom: 12px; }
 .bgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 4px 24px; }
 .bgrid .k { font-family: var(--mono); font-size: 12.5px; font-weight: 600; margin: 8px 0 4px; }
 
-/* sunburst */
-.burst { display: flex; gap: 40px; align-items: flex-start; padding-top: 10px; scroll-margin-top: 72px; }
-@media (max-width: 880px) { .burst { flex-direction: column; align-items: center; } }
-.burst svg { flex: none; width: 380px; max-width: 100%; height: auto; overflow: visible; }
-.burst svg .seg { cursor: pointer; transition: opacity .12s ease; }
-.burst svg .seg:focus { outline: none; }
-.burst svg .seg:focus-visible { stroke: var(--ring); stroke-width: 3; }
-.burst svg.dim .seg { opacity: .35; }
-.burst svg.dim .seg.on { opacity: 1; }
-.burst svg .seg.pick { stroke: var(--ink); stroke-width: 2; }
-/* Ring colours come from the segment's kind (--k). Light: the kind's colour thinned over the paper. Dark: alpha over a
-   near-black ground turns yellow olive and orange rust, so dark keeps each kind's lightness and lowers its chroma. */
-.burst svg .kseg { fill: var(--k); }
-.burst svg .iseg { fill: var(--k); fill-opacity: .62; }
-.burst svg .iseg.gone { fill-opacity: .25; }
-.burst svg .oseg { fill: var(--k); }
-.burst svg .oseg.spec { fill-opacity: .38; }
-.burst svg .oseg.impl { fill-opacity: .22; }
+/* evidence matrix: one row per property or constraint, one column per evidence level above each axis's floor.
+   Fills use the vivid --*-fill colours (graphics need 3:1, not 4.5:1). Model levels are solid; code levels a soft tint:
+   light thins the colour toward the paper, dark keeps its lightness and lowers its chroma (alpha over near-black goes muddy). */
+.mx-wrap { overflow-x: auto; padding-top: 6px; }
+.mx { width: 100%; min-width: 760px; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+.mx th, .mx td { border-bottom: 1px solid var(--line); }
+.mx thead th { padding: 0 5px 10px; vertical-align: bottom; text-align: center; font-weight: 500; }
+.mx thead th.rule { text-align: left; padding-left: 0; font-size: 12.5px; color: var(--muted); }
+.mx thead tr.grp > * { padding-bottom: 4px; border-bottom: none; }
+.mx thead .g { font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.mx thead .l { font-size: 12px; color: var(--ink); white-space: nowrap; }
+.mx .div { border-left: 1px solid var(--line); }
+.mx tbody th { text-align: left; font-weight: 400; padding: 9px 12px 9px 0; }
+.mx tbody th .rl { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.mx tbody th .tx { font-size: 14px; color: var(--body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mx tbody td { padding: 9px 5px; }
+.mx tbody tr.gone { opacity: .45; }
+.mx tbody tr:hover th, .mx tbody tr:hover td { background: var(--sel); }
+.mx .c { height: 20px; border-radius: 5px; display: grid; place-items: center; }
+.mx .c.spec { background: var(--k); }
+.mx .c.impl { background: color-mix(in oklab, var(--k) 36%, var(--bg)); }
+.mx .c.no::after { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--faint); }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .burst svg :is(.iseg, .oseg) { fill-opacity: 1; }
-  :root:not([data-theme="light"]) .burst svg .iseg { fill: oklch(from var(--k) l calc(c * .5) h); }
-  :root:not([data-theme="light"]) .burst svg .iseg.gone { fill: oklch(from var(--k) calc(l * .5) calc(c * .3) h); }
-  :root:not([data-theme="light"]) .burst svg .oseg.spec { fill: oklch(from var(--k) l calc(c * .75) h); }
-  :root:not([data-theme="light"]) .burst svg .oseg.impl { fill: oklch(from var(--k) l calc(c * .45) h); }
+  :root:not([data-theme="light"]) .mx .c.impl { background: oklch(from var(--k) l calc(c * .45) h); }
 }
-:root[data-theme="dark"] .burst svg :is(.iseg, .oseg) { fill-opacity: 1; }
-:root[data-theme="dark"] .burst svg .iseg { fill: oklch(from var(--k) l calc(c * .5) h); }
-:root[data-theme="dark"] .burst svg .iseg.gone { fill: oklch(from var(--k) calc(l * .5) calc(c * .3) h); }
-:root[data-theme="dark"] .burst svg .oseg.spec { fill: oklch(from var(--k) l calc(c * .75) h); }
-:root[data-theme="dark"] .burst svg .oseg.impl { fill: oklch(from var(--k) l calc(c * .45) h); }
-.burst .side { flex: 1; min-width: 0; width: 100%; display: flex; flex-direction: column; gap: 14px; }
-.legend { display: flex; flex-direction: column; }
-.legend button { box-shadow: none; border-radius: 6px; display: flex; align-items: center; gap: 10px; padding: 6px 8px; font-size: 14px; text-align: left; }
-.legend button:hover, .legend button[aria-pressed="true"] { background: var(--sel); }
-.legend .sw { width: 10px; height: 10px; border-radius: 3px; background: var(--c); flex: none; }
-.legend .n { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
-.burst .note { margin: 0; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
-.bdetail { border-top: 1px solid var(--line); padding-top: 12px; min-height: 120px; }
-.bdetail .lx-row { border-top: none; padding-top: 0; grid-template-columns: minmax(0, 1fr); }
+:root[data-theme="dark"] .mx .c.impl { background: oklch(from var(--k) l calc(c * .45) h); }
+.mx tfoot th { text-align: left; font-weight: 400; padding: 12px 12px 4px 0; border-bottom: none; }
+.mx tfoot td { border-bottom: none; }
+.mx tfoot .h { font-size: 12.5px; font-weight: 600; color: var(--ink); }
+.mx tfoot .d { font-size: 12.5px; color: var(--muted); }
+.mx-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12.5px; color: var(--muted); margin: 0 0 14px; }
+.mx-legend > span { display: inline-flex; align-items: center; gap: 5px; }
+.mx-legend .sw.impl { margin-right: 3px; }
+.mx-legend .sw { width: 14px; height: 10px; border-radius: 3px; background: var(--k); }
+.mx-legend .sw.impl { background: color-mix(in oklab, var(--k) 36%, var(--bg)); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .mx-legend .sw.impl { background: oklch(from var(--k) l calc(c * .45) h); } }
+:root[data-theme="dark"] .mx-legend .sw.impl { background: oklch(from var(--k) l calc(c * .45) h); }
+.mx-rest { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 12px; font-size: 13.5px; line-height: 1.9; display: flex; flex-wrap: wrap; gap: 0 16px; align-items: baseline; }
+.mx-rest .lbl { margin: 0; }
 .bdetail .lx-row > .lx-id { display: none; }
 .bdetail .lx-side { align-items: flex-start; flex-direction: row; flex-wrap: wrap; gap: 4px 12px; }
 .bdetail .lx-side .evpair { flex-direction: row; gap: 10px; }
@@ -429,11 +432,11 @@ const EV_HOW = { "chat-elicited": "agreed in conversation", "quint-simulated": "
   "model-checked": "exhaustive up to a bound, or inductive", "none": "no code evidence yet", "unit-tested": "example tests on the real code",
   "itf-conformance": "model traces replayed against the code", "DST/fuzzed": "real code, hostile simulation", "proved": "machine-checked refinement proof" };
 const KIND = {
-  P: { name: "Properties", one: "Property", short: "Properties", c: "var(--prop)", d: "What must always hold, in plain English, ranked by importance." },
-  C: { name: "Constraints", one: "Constraint", short: "Never", c: "var(--never)", d: "What must never happen. Each one carries the minimal story that shows it matters." },
-  F: { name: "Freedoms", one: "Freedom", short: "Fine", c: "var(--fine)", d: "What is deliberately allowed, so nobody mistakes it for an oversight and \"fixes\" it." },
-  M: { name: "Missing concepts", one: "Missing concept", short: "It depends", c: "var(--depends)", d: "Facts the rules needed that the state didn't have, and how each was resolved." },
-  D: { name: "Decisions", one: "Decision", short: "Decisions", c: "var(--decision)", d: "One-way-door choices: what was chosen, over what, why, and what would flip it." },
+  P: { name: "Properties", one: "Property", short: "Properties", c: "var(--prop)", f: "var(--prop-fill)", d: "What must always hold, in plain English, ranked by importance." },
+  C: { name: "Constraints", one: "Constraint", short: "Never", c: "var(--never)", f: "var(--never-fill)", d: "What must never happen. Each one carries the minimal story that shows it matters." },
+  F: { name: "Freedoms", one: "Freedom", short: "Fine", c: "var(--fine)", f: "var(--fine-fill)", d: "What is deliberately allowed, so nobody mistakes it for an oversight and \"fixes\" it." },
+  M: { name: "Missing concepts", one: "Missing concept", short: "It depends", c: "var(--depends)", f: "var(--depends-fill)", d: "Facts the rules needed that the state didn't have, and how each was resolved." },
+  D: { name: "Decisions", one: "Decision", short: "Decisions", c: "var(--decision)", f: "var(--decision-fill)", d: "One-way-door choices: what was chosen, over what, why, and what would flip it." },
 };
 const KINDS = ["P", "C", "F", "M", "D"];
 const ICON = {
@@ -454,7 +457,6 @@ let drawerOpen = false, msgsOpen = null;   // msgsOpen null: open while a messag
 const VIEWS = ["session", "ledger", "assurance"];
 let view = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "session";
 let lxQuery = "", lxShowGone = false, lxFocus = null;
-let lxSel = null;   // sunburst selection: { item: id } or { kind: "P" }
 let composer = null, composerText = "", composerClientId = null;
 let busy = false;
 const noteDrafts = {};   // typed-but-unsaved notes win over server copies
@@ -462,7 +464,7 @@ const noteTimers = {};
 function stored(key, fallback) { try { return localStorage.getItem(key) || fallback; } catch (_) { return fallback; } }
 function store(key, val) { try { localStorage.setItem(key, val); } catch (_) {} }
 let sideOpen = stored("spine-side", "closed") === "open";
-let lxMode = stored("spine-ledger-mode", "list") === "burst" ? "burst" : "list";
+let lxMode = ["matrix", "burst"].includes(stored("spine-ledger-mode", "list")) ? "matrix" : "list";   // "burst": the old sunburst
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const smooth = () => (reducedMotion.matches ? "auto" : "smooth");
 
@@ -646,7 +648,7 @@ function renderInner() {
 }
 function setView(v) { view = v; history.replaceState(null, "", v === "session" ? "#" : "#" + v); render(); window.scrollTo(0, 0); }
 
-// Ledger sections, in page order. Items sections (P C W F M D) are replaced by the sunburst in that mode.
+// Ledger sections, in page order. In matrix mode the item sections (P C W F M D) give way to the evidence matrix.
 function ledgerSections(st) {
   const act = k => st.items.filter(i => i.kind === k && i.status === "active").length;
   return [["sec-P", "Properties", st.property_order.length, KIND.P.c, "P"], ["sec-C", "Constraints", act("C"), KIND.C.c, "C"],
@@ -655,9 +657,9 @@ function ledgerSections(st) {
     ["sec-T", "Scenarios", st.traces.length, "var(--muted)", null], ["sec-B", "Boundary", 4, "var(--ink)", null],
     ["sec-H", "Host contracts", st.host_contracts.length, "var(--ink)", null], ["sec-X", "Taste & fault model", st.taste.length + st.fault_model.length, "var(--taste)", null]];
 }
-// Open the ledger at a section. In sunburst mode an item section selects its kind in the chart instead.
+// Open the ledger at a section. An item section only exists in the list, so it shows the list (not saved as the choice).
 function goSec(sec, kind) {
-  if (lxMode === "burst" && kind) { lxSel = { kind }; sec = "burst"; }
+  if (lxMode === "matrix" && kind) lxMode = "list";
   if (view !== "ledger") { view = "ledger"; history.replaceState(null, "", "#ledger"); }
   render();
   requestAnimationFrame(() => { const n = document.getElementById(sec); if (n) n.scrollIntoView({ behavior: smooth() }); });
@@ -696,11 +698,11 @@ function renderSide() {
 function jump(id) {
   lxFocus = id;
   const isItem = id[0] !== "T";
-  if (lxMode === "burst" && isItem) lxSel = { item: id };
+  if (lxMode === "matrix" && isItem) lxMode = "list";   // items are read in the list; not saved as the choice
   if (view !== "ledger") { view = "ledger"; history.replaceState(null, "", "#ledger"); }
   render();
   requestAnimationFrame(() => {
-    const n = document.getElementById(lxMode === "burst" && isItem ? "burst" : "lx-" + id);
+    const n = document.getElementById("lx-" + id);
     if (n) { n.scrollIntoView({ behavior: smooth(), block: "center" }); n.classList.remove("hit"); void n.offsetWidth; n.classList.add("hit"); }
   });
 }
@@ -718,7 +720,7 @@ function itemMatches(i) {
   return i.kind === "D" ? matches(i.text, ...Object.values(i.fields)) : matches(i.text, i.witness, i.resolution, i.target_tier);
 }
 
-// One item, as a ruled row: id | body | evidence and actions. Used by the list and by the sunburst's detail pane.
+// One item, as a ruled row: id | body | evidence and actions.
 function itemRow(i, ctx, opts) {
   const st = S(), { traceById, replaces } = ctx, rowId = opts && opts.noId ? null : "lx-" + i.id;
   const statusLine = [];
@@ -774,7 +776,7 @@ function renderExplorer() {
       el("span", { class: "sub", title: snap.paths.ledger,
         text: total + (total === 1 ? " item" : " items") + " · " + st.status_label + " · " + snap.paths.ledger.split("/").pop() + ": " + LEDGER_FILE[snap.ledger.status] + " · epoch e" + st.freeze_epoch })),
     el("div", { class: "seg", role: "tablist", "aria-label": "Ledger view" },
-      ...[["list", "List"], ["burst", "Sunburst"]].map(([m, label]) => el("button", { role: "tab", id: "mode-" + m, "aria-selected": lxMode === m ? "true" : "false",
+      ...[["list", "List"], ["matrix", "Matrix"]].map(([m, label]) => el("button", { role: "tab", id: "mode-" + m, "aria-selected": lxMode === m ? "true" : "false",
         onclick: () => { lxMode = m; store("spine-ledger-mode", m); render(); } }, label))));
   const intro = el("p", { class: "lx-intro", text: "Every rule in this spec, where it came from, and how strongly it has been checked. Click any ID to jump to it." });
   const stat = (n, label, c, sec, kind) => el("button", { class: "lx-stat", style: "--c:" + c, onclick: () => goSec(sec, kind) },
@@ -816,8 +818,8 @@ function renderExplorer() {
       sec("sec-M", "Missing concepts · it depends", "What the state had to learn", KIND.M.d, list(rows("M")), KIND.M.c),
       sec("sec-D", "Decisions", "One-way doors", KIND.D.d, list(rows("D")), KIND.D.c));
   } else {
-    const pool = KINDS.flatMap(k => (k === "P" ? props : ofKind(k)).filter(itemMatches));
-    parts.push(sunburst(st, pool, ctx));
+    parts.push(evidenceMatrix(st, props.filter(itemMatches), ofKind("C").filter(itemMatches),
+      ["F", "M", "D"].flatMap(k => ofKind(k).filter(itemMatches)), sec));
   }
   const tRows = st.traces.slice().reverse().filter(t => matches(t.title, t.expected, t.actual, ...t.steps)).map(t => el("div", { class: "scn", id: "lx-" + t.id },
     el("span", { class: "n", text: t.id }),
@@ -841,123 +843,47 @@ function renderExplorer() {
   if (lxFocus) { const n = document.getElementById("lx-" + lxFocus); if (n) n.classList.add("hit"); lxFocus = null; }
 }
 
-// ---------------- Sunburst ----------------
-// Inner ring: kind. Middle: one segment per item. Outer two thin rings: items whose model (spec) or code (impl)
-// evidence is above that axis's floor. Built from the same filtered items as the list.
-const TAU = Math.PI * 2;
-function pt(r, a) { return (r * Math.sin(a)).toFixed(2) + " " + (-r * Math.cos(a)).toFixed(2); }
-function arcPath(r0, r1, a0, a1) {
-  if (a1 - a0 >= TAU - 1e-6) {   // a whole ring: two half arcs per edge, hole cut by even-odd
-    return "M 0 " + -r1 + " A " + r1 + " " + r1 + " 0 1 1 0 " + r1 + " A " + r1 + " " + r1 + " 0 1 1 0 " + -r1 + " Z " +
-      "M 0 " + -r0 + " A " + r0 + " " + r0 + " 0 1 0 0 " + r0 + " A " + r0 + " " + r0 + " 0 1 0 0 " + -r0 + " Z";
+// ---------------- Evidence matrix ----------------
+// Rows: properties (in rank order) then constraints, filtered like the list. Columns: each axis's levels above its floor.
+// A level is filled when the item has reached it; the row reads left to right as checking climbs.
+const MX_SHORT = { "quint-simulated": "simulated", "mutant-tested": "mutants", "model-checked": "checked",
+  "unit-tested": "unit", "itf-conformance": "ITF", "DST/fuzzed": "DST/fuzz", "proved": "proved" };
+function evidenceMatrix(st, props, cons, rest, sec) {
+  const cols = AXES.flatMap(([ax, name, labels]) => labels.slice(1).map((l, ix) => ({ ax, name, l, rank: ix + 1, first: ix === 0 && ax === "impl" })));
+  const rank = (ax, i) => AXES.find(a => a[0] === ax)[2].indexOf(i[ax + "_evidence"]);
+  const graded = props.concat(cons);
+  const grp = el("tr", { class: "grp" }, el("td", { class: "rule" }),
+    ...AXES.map(([ax, , labels]) => el("th", { scope: "colgroup", colspan: labels.length - 1, class: ax === "impl" ? "div" : null },
+      el("span", { class: "g", text: ax === "spec" ? "Model" : "Code" }))));
+  const head = el("tr", {}, el("th", { scope: "col", class: "rule", text: "Rule" }),
+    ...cols.map(c => el("th", { scope: "col", class: c.first ? "div" : null, title: c.l + ": " + EV_HOW[c.l] },
+      el("span", { class: "l", text: MX_SHORT[c.l] }))));
+  const rows = graded.map(i => el("tr", { class: i.status !== "active" ? "gone" : null, style: "--k:" + KIND[i.kind].f },
+    el("th", { scope: "row" }, el("div", { class: "rl" }, chip(i.id), el("span", { class: "tx", title: i.text, text: splitTitle(i.text)[0] }))),
+    ...cols.map(c => {
+      const got = rank(c.ax, i) >= c.rank;
+      return el("td", { class: c.first ? "div" : null },
+        el("div", { class: "c " + (got ? c.ax : "no"), role: "img", "aria-label": i.id + " " + (c.ax === "spec" ? "model" : "code") + " " + c.l + (got ? ": reached" : ": not yet") }));
+    })));
+  let foot = null;
+  if (graded.length) {
+    const held = ax => { const ceil = st.evidence_ceiling[ax], ids = graded.filter(i => i.status === "active" && i[ax + "_evidence"] === ceil).map(i => i.id);
+      return (ax === "spec" ? "model " : "code ") + ceil + (ids.length ? ", held by " + ids.slice(0, 6).join(", ") + (ids.length > 6 ? " and " + (ids.length - 6) + " more" : "") : ""); };
+    foot = el("tfoot", {}, el("tr", {}, el("th", { scope: "row" }, el("div", { class: "h", text: "Ceiling" }), el("div", { class: "d", text: held("spec") + " · " + held("impl") })),
+      ...cols.map(c => el("td", { class: c.first ? "div" : null }, el("br")))));
   }
-  const large = a1 - a0 > Math.PI ? 1 : 0;
-  return "M " + pt(r1, a0) + " A " + r1 + " " + r1 + " 0 " + large + " 1 " + pt(r1, a1) + " L " + pt(r0, a1) + " A " + r0 + " " + r0 + " 0 " + large + " 0 " + pt(r0, a0) + " Z";
-}
-function itemLabel(i) {
-  const ev = (i.kind === "P" || i.kind === "C") ? ", model " + i.spec_evidence + ", code " + i.impl_evidence : "";
-  return i.id + ", " + KIND[i.kind].one + (i.status !== "active" ? " (" + i.status + ")" : "") + ": " + i.text.slice(0, 140) + ev;
-}
-function sunburst(st, pool, ctx) {
-  const R = { k0: 46, k1: 88, i0: 91, i1: 136, s0: 140, s1: 152, m0: 155, m1: 167 };
-  const n = pool.length, per = n ? TAU / n : 0, pad = Math.min(0.012, per * 0.18);
-  const kinds = KINDS.filter(k => k !== "D" || pool.some(i => i.kind === "D"));
-  const counts = Object.fromEntries(KINDS.map(k => [k, pool.filter(i => i.kind === k).length]));
-  if (lxSel && lxSel.item && !pool.some(i => i.id === lxSel.item)) lxSel = null;
-  const selItem = lxSel && lxSel.item, selKind = lxSel && lxSel.kind;
-  const segs = [], items = [], outer = [];
-  let a = 0, k0 = 0;
-  const focusId = selItem || (pool[0] && pool[0].id);
-  for (const k of kinds) {
-    const m = counts[k];
-    if (m) {
-      const a0 = k0, a1 = k0 + m * per;
-      segs.push(svg("path", { class: "seg kseg" + (selKind === k ? " on pick" : ""), d: arcPath(R.k0, R.k1, a0 + (m === n ? 0 : pad), a1 - (m === n ? 0 : pad)), style: "--k:" + KIND[k].c,
-        onclick: () => { lxSel = { kind: k }; render(); }, onpointerenter: () => preview({ kind: k }) },
-        svg("title", { text: KIND[k].short + ": " + m })));
-      k0 = a1;
-    }
-  }
-  for (const i of pool) {
-    const a0 = a + (n > 1 ? pad : 0), a1 = a + per - (n > 1 ? pad : 0), on = selItem === i.id || selKind === i.kind;
-    const gone = i.status !== "active";
-    items.push(svg("path", { class: "seg iseg" + (gone ? " gone" : "") + (on ? " on" : "") + (selItem === i.id ? " pick" : ""), id: "sb-" + i.id, d: arcPath(R.i0, R.i1, a0, a1),
-      style: "--k:" + KIND[i.kind].c, role: "button", tabindex: i.id === focusId ? 0 : -1,
-      "aria-label": itemLabel(i), "aria-pressed": selItem === i.id ? "true" : "false", "data-id": i.id,
-      onclick: () => pick(i.id), onfocus: () => { if (!lxSel || lxSel.item !== i.id) pick(i.id); },
-      onpointerenter: () => preview({ item: i.id }), onkeydown: e => segKey(e, pool, i.id) }, svg("title", { text: i.id })));
-    if (i.kind === "P" || i.kind === "C") {
-      if (i.spec_evidence !== FLOOR.spec) outer.push(svg("path", { class: "oseg spec" + (on ? " on" : ""), d: arcPath(R.s0, R.s1, a0, a1), style: "--k:" + KIND[i.kind].c, "aria-hidden": "true" },
-        svg("title", { text: i.id + " model: " + i.spec_evidence })));
-      if (i.impl_evidence !== FLOOR.impl) outer.push(svg("path", { class: "oseg impl" + (on ? " on" : ""), d: arcPath(R.m0, R.m1, a0, a1), style: "--k:" + KIND[i.kind].c, "aria-hidden": "true" },
-        svg("title", { text: i.id + " code: " + i.impl_evidence })));
-    }
-    a += per;
-  }
-  const evUp = pool.filter(i => (i.kind === "P" || i.kind === "C") && (i.spec_evidence !== FLOOR.spec || i.impl_evidence !== FLOOR.impl));
-  const summary = "Sunburst of " + n + (n === 1 ? " item" : " items") + ": " + kinds.map(k => counts[k] + " " + KIND[k].short.toLowerCase()).join(", ") +
-    ". " + evUp.length + " with evidence above the floor. Use the arrow keys to move between items.";
-  const centre = selItem || (selKind ? KIND[selKind].short : null);
-  const chart = svg("svg", { viewBox: "-180 -180 360 360", role: "group", "aria-label": summary, class: lxSel ? "dim" : "",
-      onpointerleave: () => preview(null) },
-    n ? null : svg("circle", { r: (R.k0 + R.i1) / 2, fill: "none", style: "stroke:var(--sel)", "stroke-width": R.i1 - R.k0, "aria-hidden": "true" }),
-    svg("circle", { r: R.s0 - 2, fill: "none", style: "stroke:var(--line)", "stroke-width": .75, "aria-hidden": "true" }),
-    svg("g", { "aria-hidden": "true" }, ...segs), svg("g", {}, ...items), svg("g", { "aria-hidden": "true" }, ...outer),
-    svg("text", { id: "sbNum", y: centre ? 6 : 4, "text-anchor": "middle", "font-size": centre ? 22 : 30, style: "font-family:var(--serif);fill:var(--ink)", text: centre || String(n), "aria-hidden": "true" }),
-    svg("text", { id: "sbSub", y: 24, "text-anchor": "middle", "font-size": 11, style: "font-family:var(--sans);fill:var(--muted)", text: centre ? (selItem ? KIND[selItem[0]].one.toLowerCase() : counts[selKind] + " items") : (n === 1 ? "item" : n ? "items" : "no items yet"), "aria-hidden": "true" }));
-  const legend = el("div", { class: "legend", role: "group", "aria-label": "Kinds" }, ...kinds.map(k => el("button", { style: "--c:" + KIND[k].c, "aria-pressed": selKind === k ? "true" : "false",
-      onclick: () => { lxSel = selKind === k ? null : { kind: k }; render(); } },
-    el("span", { class: "sw" }), KIND[k].short, el("span", { class: "n", text: String(counts[k]) }))));
-  const note = el("p", { class: "note", text: "Inner ring: kind. Middle: one segment per item. Outer rings: items whose model (inner) or code (outer) evidence is above the floor" +
-    (evUp.length ? " (" + evUp.slice(0, 8).map(i => i.id + " " + [i.spec_evidence !== FLOOR.spec ? i.spec_evidence : null, i.impl_evidence !== FLOOR.impl ? i.impl_evidence : null].filter(Boolean).join(", ")).join("; ") + (evUp.length > 8 ? "; and " + (evUp.length - 8) + " more" : "") + ")." : "; none yet.") });
-  const detail = el("div", { class: "bdetail", id: "bdetail", "aria-live": "polite" });
-  fillDetail(detail, lxSel, pool, ctx);
-  sunburst.ctx = { pool, ctx };
-  return el("div", { class: "burst", id: "burst" }, chart, el("div", { class: "side" }, legend, note, detail));
-}
-function fillDetail(detail, sel, pool, ctx) {
-  if (sel && sel.item) {
-    const i = pool.find(x => x.id === sel.item);
-    detail.replaceChildren(el("div", { class: "kicker", style: "margin-bottom:8px;color:" + KIND[i.kind].c, text: i.id + " · " + KIND[i.kind].one }), itemRow(i, ctx, { noId: true }));
-  } else if (sel && sel.kind) {
-    const of = pool.filter(i => i.kind === sel.kind);
-    detail.replaceChildren(el("div", { class: "kicker", style: "color:" + KIND[sel.kind].c, text: KIND[sel.kind].name + " · " + of.length }),
-      el("p", { class: "hint", style: "margin:6px 0 0", text: KIND[sel.kind].d }),
-      of.length ? el("div", { class: "chips" }, ...of.map(i => el("button", { class: "chip", style: "--ck:" + KIND[i.kind].c, title: i.text, onclick: () => pick(i.id) }, i.id))) : null);
-  } else {
-    detail.replaceChildren(el("p", { class: "hint", style: "margin:0", text: pool.length ? "Point at, focus, or click a segment to see the item here." : (lxQuery ? "Nothing matches your search." : "No items yet. They appear here as you rule on scenarios.") }));
-  }
-}
-function pick(id) { lxSel = { item: id }; render(); }
-// Hover previews without re-rendering, so nothing under the pointer is replaced; it never clobbers a note being typed.
-function preview(sel) {
-  const d = document.getElementById("bdetail"), c = sunburst.ctx;
-  if (!d || !c || d.contains(document.activeElement) || (lxSel && lxSel.item && openItems.has(lxSel.item))) return;
-  const show = sel || lxSel;
-  fillDetail(d, show, c.pool, c.ctx);
-  const svgEl = d.closest(".burst").querySelector("svg");
-  svgEl.classList.toggle("dim", !!show);
-  svgEl.querySelectorAll(".iseg, .kseg, .oseg").forEach(p => p.classList.remove("on"));
-  if (show) {
-    svgEl.querySelectorAll(".iseg").forEach((p, ix) => { if (show.item ? p.dataset.id === show.item : c.pool[ix].kind === show.kind) p.classList.add("on"); });
-    svgEl.querySelectorAll(".kseg").forEach(p => { if (show.kind && p.querySelector("title").textContent.startsWith(KIND[show.kind].short + ":")) p.classList.add("on"); });
-  }
-  const id = show && (show.item || KIND[show.kind].short);
-  document.getElementById("sbNum").textContent = id || String(c.pool.length);
-}
-function segKey(e, pool, id) {
-  const ix = pool.findIndex(i => i.id === id);
-  let to = null;
-  if (e.key === "ArrowRight" || e.key === "ArrowDown") to = (ix + 1) % pool.length;
-  else if (e.key === "ArrowLeft" || e.key === "ArrowUp") to = (ix - 1 + pool.length) % pool.length;
-  else if (e.key === "Home") to = 0;
-  else if (e.key === "End") to = pool.length - 1;
-  else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(openItems, id); render(); return; }
-  else if (e.key === "Escape") { lxSel = null; render(); return; }
-  if (to === null) return;
-  e.preventDefault();
-  const n = document.getElementById("sb-" + pool[to].id);
-  if (n) n.focus();
+  const legend = el("div", { class: "mx-legend" },
+    ...["P", "C"].map(k => el("span", { style: "--k:" + KIND[k].f }, el("span", { class: "sw" }), el("span", { class: "sw impl" }), KIND[k].name)),
+    el("span", { text: "Solid: model level reached. Tinted: code level reached." }));
+  const table = graded.length
+    ? el("div", { class: "mx-wrap" }, el("table", { class: "mx", "aria-label": "Evidence by rule" }, el("colgroup", {}, el("col", { style: "width:40%" }), ...cols.map(() => el("col", { style: "width:" + (60 / cols.length).toFixed(3) + "%" }))),
+      el("thead", {}, grp, head), el("tbody", {}, ...rows), foot))
+    : el("div", { class: "lx-empty", text: lxQuery ? "Nothing matches your search." : "No properties or constraints yet." });
+  const others = rest.length ? el("div", { class: "mx-rest" }, el("span", { class: "lbl", text: "No evidence axes" }),
+    ...rest.map(i => el("span", {}, chip(i.id), " ", el("span", { text: splitTitle(i.text)[0] })))) : null;
+  return sec("sec-matrix", "Evidence", "How far each rule has been checked",
+    "One row per property and constraint. A filled cell is a level the rule has reached: solid for the model, tinted for the code. Click an ID to read the rule.",
+    el("div", {}, legend, table, others));
 }
 
 // ---------------- Session ----------------

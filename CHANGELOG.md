@@ -18,7 +18,8 @@ that stops an existing log from replaying is a breaking change.
   Python implementation and the generators were removed after the port. The binary
   replaces `spine.py`; see DESIGN.md for the deliberate differences.
 - A new browser UI ("paper"): a collapsible left sidebar (collapsed by default), the
-  ledger's items as a sunburst (a toggle), and a light/dark toggle.
+  ledger as a list or as an evidence matrix (a toggle: each property and constraint
+  against the model and code evidence levels it has reached), and a light/dark toggle.
 - The `/spine` agent skill under `skills/spine/`, packaged as a Claude Code plugin
   with a marketplace manifest.
 - Dual licensing under MIT OR Apache-2.0.
