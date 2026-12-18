@@ -1,0 +1,580 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How Spine Works</title>
+<style>
+:root {
+  --bg: #f7f6f2; --panel: #ffffff; --panel-2: #efede6; --ink: #1c1b19; --muted: #6a675f; --line: #dedad0;
+  --accent: #3b5bdb; --accent-soft: #e8edff;
+  --never: #c92a2a; --never-bg: #fff0f0; --fine: #2b8a3e; --fine-bg: #ebfbee; --depends: #b35c00; --depends-bg: #fff4e6;
+  --decision: #5f3dc4; --decision-bg: #f3f0ff; --prop: #1c7ed6; --prop-bg: #e7f5ff; --taste: #868e96; --taste-bg: #f1f3f5;
+  --core: #1c1b19; --core-ink: #f7f6f2; --shell: #efede6;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, system-ui, sans-serif;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #141412; --panel: #1d1c1a; --panel-2: #26251f; --ink: #ecebe5; --muted: #9c998f; --line: #34322c;
+    --accent: #748ffc; --accent-soft: #1e2440;
+    --never: #ff8787; --never-bg: #3a1d1d; --fine: #69db7c; --fine-bg: #1b3121; --depends: #ffa94d; --depends-bg: #3a2a16;
+    --decision: #b197fc; --decision-bg: #2a2340; --prop: #74c0fc; --prop-bg: #182c3d; --taste: #adb5bd; --taste-bg: #2a2d31;
+    --core: #ecebe5; --core-ink: #141412; --shell: #26251f;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #141412; --panel: #1d1c1a; --panel-2: #26251f; --ink: #ecebe5; --muted: #9c998f; --line: #34322c;
+  --accent: #748ffc; --accent-soft: #1e2440;
+  --never: #ff8787; --never-bg: #3a1d1d; --fine: #69db7c; --fine-bg: #1b3121; --depends: #ffa94d; --depends-bg: #3a2a16;
+  --decision: #b197fc; --decision-bg: #2a2340; --prop: #74c0fc; --prop-bg: #182c3d; --taste: #adb5bd; --taste-bg: #2a2d31;
+  --core: #ecebe5; --core-ink: #141412; --shell: #26251f;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 var(--sans); }
+.wrap { max-width: 1040px; margin: 0 auto; padding: 0 16px; }
+a { color: var(--accent); }
+code { font-family: var(--mono); font-size: .88em; background: var(--panel-2); padding: 1px 5px; border-radius: 4px; }
+h1, h2, h3 { line-height: 1.2; }
+h2 { font-family: var(--serif); font-size: clamp(26px, 4vw, 34px); font-weight: 600; margin: 0 0 8px; letter-spacing: -.01em; }
+h3 { font-size: 17px; margin: 0 0 6px; }
+.kicker { font-size: 12.5px; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); font-weight: 650; margin-bottom: 8px; }
+.lede { color: var(--muted); font-size: 17px; max-width: 720px; margin: 0 0 28px; }
+section { padding: 64px 0; border-top: 1px solid var(--line); }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; }
+svg { display: block; width: 100%; height: auto; }
+svg text { font-family: var(--sans); fill: var(--ink); }
+svg .mono { font-family: var(--mono); }
+svg .muted { fill: var(--muted); }
+.tag { display: inline-block; font-size: 12px; font-weight: 700; border-radius: 5px; padding: 1px 7px; vertical-align: 1px; }
+.t-never { color: var(--never); background: var(--never-bg); } .t-fine { color: var(--fine); background: var(--fine-bg); }
+.t-depends { color: var(--depends); background: var(--depends-bg); } .t-decision { color: var(--decision); background: var(--decision-bg); }
+.t-prop { color: var(--prop); background: var(--prop-bg); } .t-taste { color: var(--taste); background: var(--taste-bg); }
+.t-rec { color: var(--accent); border: 1px solid var(--accent); }
+
+/* hero */
+header.hero { padding: 72px 16px 56px; }
+.hero h1 { font-family: var(--serif); font-size: clamp(40px, 7vw, 64px); margin: 0 0 12px; font-weight: 600; letter-spacing: -.02em; }
+.hero p.sub { font-size: clamp(18px, 2.4vw, 22px); color: var(--muted); max-width: 760px; margin: 0 0 36px; }
+.versus { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.versus .card h3 { display: flex; align-items: center; gap: 8px; }
+.versus .bad { opacity: .85; }
+.blank { font-family: var(--mono); font-size: 13px; color: var(--muted); background: var(--panel-2); border-radius: 8px; padding: 14px; min-height: 120px; }
+.blank .cursor { display: inline-block; width: 8px; height: 15px; background: var(--muted); vertical-align: -2px; animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.qs { display: flex; flex-direction: column; gap: 6px; }
+.q { font-size: 14px; background: var(--panel-2); border-radius: 8px; padding: 7px 10px; display: flex; justify-content: space-between; gap: 10px; }
+@media (max-width: 720px) { .versus { grid-template-columns: 1fr; } }
+
+/* phases */
+.phase-node { cursor: pointer; }
+.phase-node rect { transition: fill .15s, stroke .15s; }
+.phase-node:hover rect, .phase-node:focus rect { stroke: var(--accent); }
+.phase-node.on rect { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2.5; }
+.phase-node:focus { outline: none; }
+.phase-detail { margin-top: 18px; display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; }
+.phase-detail .out { background: var(--panel-2); border-radius: 10px; padding: 14px 16px; font-size: 14.5px; }
+.phase-detail ul { margin: 6px 0 0; padding-left: 18px; }
+@media (max-width: 760px) { .phase-detail { grid-template-columns: 1fr; } }
+
+/* demo */
+.demo { display: grid; grid-template-columns: 1.35fr 1fr; gap: 18px; align-items: start; }
+@media (max-width: 860px) { .demo { grid-template-columns: 1fr; } }
+.trace .meta { font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+.trace h3 { font-size: 20px; margin-bottom: 12px; }
+.trace ol { margin: 0 0 14px; padding-left: 22px; }
+.contrast { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; font-size: 14.5px; }
+.contrast div { border-radius: 9px; padding: 9px 11px; background: var(--panel-2); }
+.contrast .act { background: var(--depends-bg); color: var(--depends); }
+.contrast b { display: block; font-size: 12px; opacity: .8; }
+@media (max-width: 560px) { .contrast { grid-template-columns: 1fr; } }
+.conflict-box { background: var(--depends-bg); color: var(--ink); border-radius: 9px; padding: 9px 11px; margin-bottom: 12px; font-size: 14.5px; }
+.opt { display: flex; gap: 10px; width: 100%; text-align: left; align-items: flex-start; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 11px 13px; margin-bottom: 8px; cursor: pointer; font: inherit; font-size: 15px; }
+.opt:hover { border-color: var(--muted); }
+.opt.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.opt:disabled { cursor: default; }
+.opt .k { margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; }
+.result { margin-top: 12px; border-radius: 10px; padding: 12px 14px; font-size: 14.5px; display: none; }
+.result.show { display: block; animation: rise .35s ease-out; }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.btnrow { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+button.ghost { font: inherit; font-size: 14px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+button.ghost:hover { border-color: var(--muted); }
+button.primary { font: inherit; font-size: 14px; font-weight: 600; background: var(--accent); color: #fff; border: 1px solid var(--accent); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+.ledger h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.lrow { display: flex; gap: 10px; padding: 7px 0; border-bottom: 1px dashed var(--line); font-size: 14.5px; }
+.lrow:last-child { border-bottom: none; }
+.lrow .id { font-family: var(--mono); font-weight: 700; min-width: 28px; }
+.lrow.new { animation: flash 1.4s ease-out; }
+.lrow.gone .txt, .lrow.gone .id { text-decoration: line-through; color: var(--muted); }
+.lrow .ev { margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--muted); white-space: nowrap; }
+@keyframes flash { from { background: var(--accent-soft); } to { background: transparent; } }
+.empty { color: var(--muted); font-size: 14px; }
+
+/* anatomy */
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+@media (max-width: 860px) { .grid3 { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 560px) { .grid3 { grid-template-columns: 1fr; } }
+.anat { border-top: 4px solid var(--line); }
+.anat p { margin: 4px 0 8px; font-size: 14.5px; color: var(--muted); }
+.anat .ex { font-size: 13.5px; background: var(--panel-2); border-radius: 8px; padding: 8px 10px; }
+
+/* evidence ladder */
+.ladder { display: flex; flex-direction: column-reverse; gap: 8px; }
+.rung { display: grid; grid-template-columns: 170px 1fr; gap: 14px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; position: relative; }
+.rung .lbl { font-family: var(--mono); font-weight: 700; font-size: 13.5px; }
+.rung .how { font-size: 14px; color: var(--muted); }
+.rung .bar { position: absolute; left: 0; top: 0; bottom: 0; width: 5px; border-radius: 10px 0 0 10px; }
+@media (max-width: 560px) { .rung { grid-template-columns: 1fr; gap: 2px; } }
+.ceiling { margin-top: 14px; font-size: 14.5px; }
+
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 760px) { .two { grid-template-columns: 1fr; } }
+.rules { margin: 0; padding-left: 18px; font-size: 14.5px; }
+.rules li { margin: 4px 0; }
+footer { padding: 40px 16px 64px; color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); }
+.theme { position: fixed; top: 12px; right: 12px; z-index: 5; }
+</style>
+</head>
+<body>
+<button class="ghost theme" id="theme" aria-label="Toggle light and dark">◐ Theme</button>
+
+<header class="hero wrap">
+  <div class="kicker">The /spine skill</div>
+  <h1>Write a spec by judging scenarios, not by writing rules.</h1>
+  <p class="sub">People are bad at writing universal rules from a blank page, and good at saying "no, that's wrong" to a concrete story. Spine turns that into a method: the agent drafts, attacks its own draft one small scenario at a time, and you rule. A spec is done when you'd accept <em>any</em> program that satisfies it.</p>
+  <div class="versus">
+    <div class="card bad">
+      <h3>The blank page</h3>
+      <div class="blank">// List every invariant of the sync engine.<br>// Be complete. Miss nothing.<br><br><span class="cursor"></span></div>
+    </div>
+    <div class="card">
+      <h3>Spine</h3>
+      <div class="qs">
+        <div class="q"><span>A fast laptop clock decides which edit wins. OK?</span><span class="tag t-never">Never</span></div>
+        <div class="q"><span>Two devices show different text for 2 seconds. OK?</span><span class="tag t-fine">Fine</span></div>
+        <div class="q"><span>Undo after a sync restores the old text. OK?</span><span class="tag t-depends">It depends</span></div>
+        <div class="q" style="opacity:.55"><span>…one scenario at a time, until the adversary runs dry</span></div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<!-- 1. THE SPINE -->
+<section>
+  <div class="wrap">
+    <div class="kicker">1 · The spine of a program</div>
+    <h2>A pure core, wrapped in a shell</h2>
+    <p class="lede">The first thing Spine drafts is the boundary. Everything with rules worth specifying goes into a small, deterministic core. Everything messy (clocks, networks, disks, people) stays outside, in a shell that feeds the core events and carries out its effects.</p>
+    <div class="card">
+      <svg viewBox="0 0 960 400" role="img" aria-label="The shell feeds events into a pure core step function, which returns new state and effects that the shell carries out">
+        <defs>
+          <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--muted)"/></marker>
+        </defs>
+        <rect x="10" y="10" width="940" height="380" rx="22" style="fill:var(--shell);stroke:var(--line);stroke-width:1.5;stroke-dasharray:6 6"/>
+        <text x="34" y="44" font-size="13" font-weight="700" class="muted" letter-spacing="1.5">OUTSIDE · THE IMPERATIVE SHELL</text>
+        <g font-size="14">
+          <rect x="34" y="72" width="150" height="40" rx="9" style="fill:var(--panel);stroke:var(--line)"/><text x="109" y="97" text-anchor="middle">⏱ Clock</text>
+          <rect x="34" y="124" width="150" height="40" rx="9" style="fill:var(--panel);stroke:var(--line)"/><text x="109" y="149" text-anchor="middle">📡 Network</text>
+          <rect x="34" y="176" width="150" height="40" rx="9" style="fill:var(--panel);stroke:var(--line)"/><text x="109" y="201" text-anchor="middle">🧑 User / UI</text>
+          <rect x="34" y="228" width="150" height="40" rx="9" style="fill:var(--panel);stroke:var(--line)"/><text x="109" y="253" text-anchor="middle">🎲 Randomness</text>
+          <rect x="34" y="280" width="150" height="40" rx="9" style="fill:var(--panel);stroke:var(--line)"/><text x="109" y="305" text-anchor="middle">⚠ Untrusted callers</text>
+          <rect x="776" y="124" width="150" height="40" rx="9" style="fill:var(--panel);stroke:var(--line)"/><text x="851" y="149" text-anchor="middle">💾 Disk writes</text>
+          <rect x="776" y="176" width="150" height="40" rx="9" style="fill:var(--panel);stroke:var(--line)"/><text x="851" y="201" text-anchor="middle">📤 Network sends</text>
+          <rect x="776" y="228" width="150" height="40" rx="9" style="fill:var(--panel);stroke:var(--line)"/><text x="851" y="253" text-anchor="middle">🔔 Notifications</text>
+        </g>
+        <path d="M190 196 C 240 196, 250 200, 300 200" style="stroke:var(--muted);stroke-width:2;fill:none" marker-end="url(#arr)"/>
+        <text x="245" y="186" text-anchor="middle" font-size="13" font-weight="600">events</text>
+        <text x="245" y="226" text-anchor="middle" font-size="11.5" class="muted">a closed set</text>
+        <rect x="306" y="96" width="350" height="208" rx="18" style="fill:var(--core)"/>
+        <text x="481" y="132" text-anchor="middle" font-size="12.5" font-weight="700" letter-spacing="1.5" style="fill:var(--core-ink);opacity:.7">CORE · PURE &amp; DETERMINISTIC</text>
+        <text x="481" y="176" text-anchor="middle" font-size="19" class="mono" style="fill:var(--core-ink)">step(state, event)</text>
+        <text x="481" y="208" text-anchor="middle" font-size="19" class="mono" style="fill:var(--core-ink)">→ (state′, [effects])</text>
+        <text x="481" y="248" text-anchor="middle" font-size="13" style="fill:var(--core-ink);opacity:.75">no clock · no I/O · no randomness</text>
+        <text x="481" y="270" text-anchor="middle" font-size="13" style="fill:var(--core-ink);opacity:.75">same events in ⇒ same result out, every time</text>
+        <path d="M662 200 C 712 200, 722 196, 770 196" style="stroke:var(--muted);stroke-width:2;fill:none" marker-end="url(#arr)"/>
+        <text x="716" y="186" text-anchor="middle" font-size="13" font-weight="600">effects</text>
+        <text x="716" y="226" text-anchor="middle" font-size="11.5" class="muted">a closed set</text>
+        <path d="M481 304 C 481 350, 600 352, 640 330" style="stroke:var(--muted);stroke-width:1.5;fill:none;stroke-dasharray:4 4" marker-end="url(#arr)"/>
+        <text x="560" y="372" text-anchor="middle" font-size="12.5" class="muted">state′ becomes the next state</text>
+      </svg>
+    </div>
+    <div class="two" style="margin-top:16px">
+      <div class="card"><h3>Why this shape</h3><p style="margin:0;font-size:14.5px;color:var(--muted)">Because the core is pure, you can replay any history and get the same answer, simulate hostile worlds (backwards clocks, duplicated or reordered messages, half-finished writes) without real hardware, and check it against an executable model. The rules live where they can be tested.</p></div>
+      <div class="card"><h3>What gets drafted</h3>
+        <ul class="rules">
+          <li><b>state</b>: the smallest data the rules need, with explicit bounds</li>
+          <li><b>events</b>: every input, with outside or untrusted ones tagged</li>
+          <li><b>effects</b>: everything the core asks the world to do</li>
+          <li><b>outside</b>: everything left to the shell</li>
+          <li>plus 4–8 <span class="tag t-prop">P</span> properties, ranked by importance</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 2. PHASES -->
+<section>
+  <div class="wrap">
+    <div class="kicker">2 · The five phases</div>
+    <h2>Draft, attack, audit, freeze, verify</h2>
+    <p class="lede">The phases are a state machine, and the tool enforces it. The loops matter as much as the arrows: a surviving mutant or a late doubt sends you back to the adversary instead of being patched in quietly. Click a phase.</p>
+    <div class="card">
+      <svg viewBox="0 0 960 250" role="group" aria-label="Phase diagram">
+        <defs>
+          <marker id="arr2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--muted)"/></marker>
+        </defs>
+        <g id="phaseNodes"></g>
+        <path d="M174 110 L200 110" style="stroke:var(--muted);stroke-width:2" marker-end="url(#arr2)"/>
+        <path d="M364 100 L390 100" style="stroke:var(--muted);stroke-width:2" marker-end="url(#arr2)"/>
+        <path d="M390 122 L364 122" style="stroke:var(--muted);stroke-width:2" marker-end="url(#arr2)"/>
+        <path d="M554 110 L580 110" style="stroke:var(--muted);stroke-width:2" marker-end="url(#arr2)"/>
+        <path d="M744 110 L770 110" style="stroke:var(--muted);stroke-width:2" marker-end="url(#arr2)"/>
+        <path d="M855 146 C 855 228, 285 228, 285 150" style="stroke:var(--never);stroke-width:2;fill:none;stroke-dasharray:6 5" marker-end="url(#arr2)"/>
+        <text x="570" y="226" text-anchor="middle" font-size="13" font-weight="600" style="fill:var(--never)">surviving mutants become new scenarios</text>
+        <path d="M665 74 C 665 18, 285 18, 285 70" style="stroke:var(--muted);stroke-width:1.5;fill:none;stroke-dasharray:4 4" marker-end="url(#arr2)"/>
+        <text x="475" y="30" text-anchor="middle" font-size="12.5" class="muted">reopen to change a frozen spec</text>
+        <text x="377" y="92" text-anchor="middle" font-size="11" class="muted">dry</text>
+        <text x="377" y="140" text-anchor="middle" font-size="11" class="muted">doubt</text>
+        <text x="567" y="100" text-anchor="middle" font-size="11" class="muted">freeze</text>
+      </svg>
+      <div class="phase-detail">
+        <div><div class="kicker" id="pdKick"></div><h3 id="pdTitle" style="font-size:20px"></h3><p id="pdBody" style="margin:6px 0 0;color:var(--muted)"></p></div>
+        <div class="out"><b>Produces</b><ul id="pdOut"></ul></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 3. DEMO -->
+<section>
+  <div class="wrap">
+    <div class="kicker">3 · The adversary loop</div>
+    <h2>One scenario at a time. You rule.</h2>
+    <p class="lede">The agent plays a <b>lawful-evil implementer</b>: it obeys the letter of the current rules while breaking their spirit, then shows you the result as a short, plain story. No jargon or internal names, just who did what and what went wrong. Try it. Your ruling becomes a ledger entry.</p>
+    <div class="demo">
+      <div class="card trace" id="traceCard"></div>
+      <div class="card ledger" id="ledgerCard"></div>
+    </div>
+    <div class="grid3" style="margin-top:18px">
+      <div class="card anat" style="border-top-color:var(--never)"><span class="tag t-never">Never</span><p>Becomes a <b>constraint</b>, stated more generally than the one story, with the story kept as its witness. If 2–3 generalizations fit, you pick.</p></div>
+      <div class="card anat" style="border-top-color:var(--fine)"><span class="tag t-fine">Fine</span><p>Becomes an explicit <b>freedom</b>. The spec is default-deny: freedoms are the allow-list, so "we never thought about it" is never mistaken for "it's allowed".</p></div>
+      <div class="card anat" style="border-top-color:var(--depends)"><span class="tag t-depends">It depends</span><p>Becomes a <b>missing concept</b>. "Depends on what?" usually means the core's state is missing a fact, so the boundary grows.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- 4. LEDGER -->
+<section>
+  <div class="wrap">
+    <div class="kicker">4 · The ledger</div>
+    <h2>What a finished spec contains</h2>
+    <p class="lede">Everything lands in <code>docs/spec/ledger.md</code>, numbered and append-only. Nothing is deleted: a changed rule is struck through and points to what replaced it, so the history of every decision stays readable.</p>
+    <div class="grid3">
+      <div class="card anat" style="border-top-color:var(--prop)"><span class="tag t-prop">P</span> <b>Properties</b><p>The few things that must always hold, in plain English, ranked.</p><div class="ex">P2 · An edit the server acknowledged is never lost.</div></div>
+      <div class="card anat" style="border-top-color:var(--never)"><span class="tag t-never">C</span> <b>Constraints</b><p>What must never happen, each with the minimal story that shows it matters.</p><div class="ex">C2 · Edits that arrive out of order are flagged as a conflict, never silently overwritten.</div></div>
+      <div class="card anat" style="border-top-color:var(--fine)"><span class="tag t-fine">F</span> <b>Freedoms</b><p>What's deliberately allowed, so nobody "fixes" it later.</p><div class="ex">F1 · Devices may briefly show different text while syncing.</div></div>
+      <div class="card anat" style="border-top-color:var(--depends)"><span class="tag t-depends">M</span> <b>Missing concepts</b><p>Facts the rules needed that the state didn't have, and how they were resolved.</p><div class="ex">M1 · Whether a device was offline → added "offline since" to state.</div></div>
+      <div class="card anat" style="border-top-color:var(--decision)"><span class="tag t-decision">D</span> <b>Decisions</b><p>One-way-door choices: what was chosen, over what, and what would flip it.</p><div class="ex">D1 · Server receive order over device clocks. Flip if: trusted clocks.</div></div>
+      <div class="card anat" style="border-top-color:var(--taste)"><span class="tag t-taste">~</span> <b>Taste residue</b><p>Things deliberately left out of the spec: feel, polish, ergonomics.</p><div class="ex">How conflicts look in the editor.</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- 5. EVIDENCE -->
+<section>
+  <div class="wrap">
+    <div class="kicker">5 · Honest evidence</div>
+    <h2>Every rule says how it was checked</h2>
+    <p class="lede">A rule agreed in conversation is not a verified rule. Each property and constraint carries a label, and it only moves up after a real tool run. The tool refuses any upgrade without the exact command, seed, and bounds that were observed.</p>
+    <div class="two">
+      <div class="ladder" id="ladder"></div>
+      <div class="card">
+        <h3>The ceiling is the weakest link</h3>
+        <p style="margin:0 0 12px;font-size:14.5px;color:var(--muted)">The ledger's headline evidence is the <b>lowest</b> label among its active rules, not the highest. One unchecked constraint keeps the whole spec at <code>chat-elicited</code>.</p>
+        <div id="ceilDemo"></div>
+        <p style="margin:12px 0 0;font-size:13.5px;color:var(--muted)">Rewording a property resets its label to <code>chat-elicited</code>: the old evidence was for different words.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 6. MUTATION -->
+<section>
+  <div class="wrap">
+    <div class="kicker">6 · Mutation testing (optional Quint phase)</div>
+    <h2>Testing the spec itself</h2>
+    <p class="lede">"Thousands of simulated runs, no failures" sounds strong, but a loose spec passes everything, including a broken model. So the agent plants one bug at a time in the executable model and checks whether the spec notices. Each survivor is a gap, and it comes back to you as a new scenario.</p>
+    <div class="card">
+      <svg viewBox="0 0 960 330" role="img" aria-label="Mutants are planted in the model; killed mutants confirm the spec, surviving mutants go back to the adversary or become freedoms">
+        <defs><marker id="arr3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--muted)"/></marker></defs>
+        <rect x="20" y="115" width="170" height="90" rx="14" style="fill:var(--core)"/>
+        <text x="105" y="152" text-anchor="middle" font-size="15" font-weight="700" style="fill:var(--core-ink)">Quint model</text>
+        <text x="105" y="176" text-anchor="middle" font-size="12" class="mono" style="fill:var(--core-ink);opacity:.75">spine.qnt</text>
+        <path d="M196 160 L250 160" style="stroke:var(--muted);stroke-width:2" marker-end="url(#arr3)"/>
+        <g id="mutants"></g>
+        <rect x="560" y="40" width="380" height="110" rx="14" style="fill:var(--fine-bg);stroke:var(--fine)"/>
+        <text x="580" y="70" font-size="15" font-weight="700" style="fill:var(--fine)">✕ Killed</text>
+        <text x="580" y="95" font-size="13.5">An invariant failed or a witness became unreachable.</text>
+        <text x="580" y="117" font-size="13.5">The spec catches this kind of bug. Counted only on a</text>
+        <text x="580" y="137" font-size="13.5">real failure, never on a crash.</text>
+        <rect x="560" y="175" width="380" height="135" rx="14" style="fill:var(--never-bg);stroke:var(--never)"/>
+        <text x="580" y="205" font-size="15" font-weight="700" style="fill:var(--never)">● Survived: a gap, or a freedom</text>
+        <text x="580" y="232" font-size="13.5">Sent back to you as a plain scenario:</text>
+        <text x="596" y="258" font-size="13.5"><tspan style="fill:var(--never);font-weight:700">Never</tspan> → new constraint, rerun, mutant now dies</text>
+        <text x="596" y="284" font-size="13.5"><tspan style="fill:var(--fine);font-weight:700">Fine</tspan> → recorded as a deliberate freedom</text>
+      </svg>
+      <div class="two" style="margin-top:8px">
+        <ul class="rules">
+          <li><b>Catches vacuous rules.</b> If deleting a guard breaks nothing, that rule wasn't protecting anything.</li>
+          <li><b>Finds what the agent didn't imagine.</b> Mutants are mechanical, so they probe past the adversary's blind spots.</li>
+        </ul>
+        <ul class="rules">
+          <li><b>Earns a number.</b> A kill ratio like 12/12 is what earns <code>mutant-tested</code>.</li>
+          <li><b>Has limits.</b> The agent picks which bugs to plant, and a rarely reached path can survive by luck, so low-coverage witnesses are flagged.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 7. UI + LOG -->
+<section>
+  <div class="wrap">
+    <div class="kicker">7 · The live browser UI</div>
+    <h2>Who writes what</h2>
+    <p class="lede">In a terminal, the boundary and your earlier answers scroll away by the tenth ruling, which is exactly when a new answer can quietly contradict an old one. The browser keeps everything on one page. Underneath, one append-only log is the source of truth, and the rules are enforced in code.</p>
+    <div class="card">
+      <svg viewBox="0 0 960 300" role="img" aria-label="You write rulings in the browser, the agent writes commands from the CLI, both append to one log, which is replayed to state and rendered to ledger.md">
+        <defs><marker id="arr4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--muted)"/></marker></defs>
+        <rect x="20" y="30" width="230" height="100" rx="14" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+        <text x="135" y="62" text-anchor="middle" font-size="15" font-weight="700">🧑 You, in the browser</text>
+        <text x="135" y="87" text-anchor="middle" font-size="12.5" class="muted">rulings · challenges</text>
+        <text x="135" y="106" text-anchor="middle" font-size="12.5" class="muted">draft proposals · phase requests</text>
+        <rect x="20" y="170" width="230" height="100" rx="14" style="fill:var(--panel-2);stroke:var(--line)"/>
+        <text x="135" y="202" text-anchor="middle" font-size="15" font-weight="700">🤖 The agent, via CLI</text>
+        <text x="135" y="227" text-anchor="middle" font-size="12.5" class="muted">draft · scenarios · ledger items</text>
+        <text x="135" y="246" text-anchor="middle" font-size="12.5" class="muted">phase moves · evidence · replies</text>
+        <path d="M256 80 C 300 80, 310 140, 352 140" style="stroke:var(--muted);stroke-width:2;fill:none" marker-end="url(#arr4)"/>
+        <path d="M256 220 C 300 220, 310 160, 352 160" style="stroke:var(--muted);stroke-width:2;fill:none" marker-end="url(#arr4)"/>
+        <rect x="358" y="100" width="250" height="100" rx="14" style="fill:var(--core)"/>
+        <text x="483" y="132" text-anchor="middle" font-size="12" font-weight="700" letter-spacing="1.2" style="fill:var(--core-ink);opacity:.7">SOURCE OF TRUTH</text>
+        <text x="483" y="158" text-anchor="middle" font-size="14" class="mono" style="fill:var(--core-ink)">ledger.events.jsonl</text>
+        <text x="483" y="182" text-anchor="middle" font-size="12" style="fill:var(--core-ink);opacity:.75">append-only · committed · replayed</text>
+        <path d="M614 150 L 690 150" style="stroke:var(--muted);stroke-width:2" marker-end="url(#arr4)"/>
+        <text x="652" y="140" text-anchor="middle" font-size="11.5" class="muted">render</text>
+        <rect x="696" y="100" width="244" height="100" rx="14" style="fill:var(--panel);stroke:var(--line)"/>
+        <text x="818" y="140" text-anchor="middle" font-size="14" class="mono">ledger.md</text>
+        <text x="818" y="164" text-anchor="middle" font-size="12" class="muted">generated · never hand-edited</text>
+        <text x="303" y="58" text-anchor="middle" font-size="11.5" style="fill:var(--accent)">only you can rule</text>
+        <text x="483" y="236" text-anchor="middle" font-size="12.5" class="muted">a tampered or truncated log fails loudly on replay</text>
+        <text x="818" y="232" text-anchor="middle" font-size="12.5" class="muted">hand edits are detected, never overwritten</text>
+      </svg>
+    </div>
+    <div class="two" style="margin-top:16px">
+      <div class="card"><h3>Enforced in code, not left to discipline</h3>
+        <ul class="rules">
+          <li>Only one scenario is live at a time.</li>
+          <li>Only you can submit a ruling, and retries never double-send.</li>
+          <li>Changing an earlier ruling must name what it supersedes.</li>
+          <li>Rules are never deleted, only superseded or retired.</li>
+          <li>Evidence upgrades need the exact command that was run.</li>
+        </ul>
+      </div>
+      <div class="card"><h3>Quiet vs. wake-up</h3>
+        <ul class="rules">
+          <li><b>Wakes the agent:</b> a ruling, a challenge, a draft proposal, a phase request.</li>
+          <li><b>Stays quiet:</b> private notes on rules, kept out of the committed log and never sent to the agent.</li>
+          <li>Nothing listening? The page shows the exact command to paste.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer class="wrap">
+  "The adversary ran dry" is strong evidence, not proof. Spine's job is to make every rule's strength visible, and never to claim more than was checked.
+</footer>
+
+<script>
+"use strict";
+function el(tag, attrs, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") n.className = v; else if (k === "text") n.textContent = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v);
+  }
+  for (const k of kids.flat()) if (k != null && k !== false) n.append(k instanceof Node ? k : document.createTextNode(k));
+  return n;
+}
+const SVGNS = "http://www.w3.org/2000/svg";
+function s(tag, attrs, text) { const n = document.createElementNS(SVGNS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); if (text != null) n.textContent = text; return n; }
+
+// theme toggle
+document.getElementById("theme").addEventListener("click", () => {
+  const r = document.documentElement, dark = r.dataset.theme ? r.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  r.dataset.theme = dark ? "light" : "dark";
+});
+
+// ---- phases ----
+const PHASES = [
+  { id: "seed", x: 20, label: "Seed", n: "1", kick: "Phase 1 · Never start from a blank page",
+    body: "From your rough description, the agent immediately proposes the spine boundary, 4–8 ranked properties, and the taste residue. You adjust the boundary and the ranking before any scenarios start.",
+    out: ["The pure core: state, events, effects, outside", "Ranked properties P1, P2, …", "Taste residue (deliberately left out)"] },
+  { id: "adv", x: 210, label: "Adversary", n: "2", kick: "Phase 2 · The lawful-evil implementer",
+    body: "The agent hunts for loopholes using four lenses: hostile world (bad clocks, duplicates, reordering, half-finished writes), liveness (can anything get stuck forever?), attackers (forged IDs, unauthorized moves), and edge cases (zero, max, empty, replay). It shows exactly one plain-language scenario at a time.",
+    out: ["Constraints C# (Never), each with a witness", "Freedoms F# (Fine)", "Missing concepts M# (It depends), which grow the state", "Conflicts surfaced, never silently overwritten"] },
+  { id: "audit", x: 400, label: "Audit", n: "3", kick: "Phase 3 · Don't declare victory yet",
+    body: "When the adversary runs dry, every constraint is re-probed with fresh boundary scenarios. That catches rules that are too tight and concepts that emerged late. Every constraint must have a real witness, and any rule whose removal changes nothing is flagged as redundant.",
+    out: ["Over-tight rules loosened", "Redundant rules retired", "An honest residual-risk statement"] },
+  { id: "persist", x: 590, label: "Persist", n: "4", kick: "Phase 4 · Freeze and write it down",
+    body: "The spec is frozen (FROZEN e1, e2, … each time it's re-frozen) and the ledger is generated from the log. Everything agreed only in conversation is labelled chat-elicited, never 'verified'.",
+    out: ["docs/spec/ledger.md, generated", "The committed event log", "Honest evidence labels"] },
+  { id: "quint", x: 780, label: "Quint", n: "5", kick: "Phase 5 · Optional executable spec",
+    body: "For critical paths, the ledger becomes an executable Quint model: one invariant per property, one witness check per constraint. Real simulation and model-checking runs, then mutation testing. Surviving mutants go back to the adversary as new scenarios. For the most critical safety properties, an optional inductive check shows the rule holds for runs of any length, not just up to a bound. Veil, running in a sandbox, first tries to find the missing helper lemmas on its own and certifies the result in Lean; Apalache then confirms it.",
+    out: ["spine.qnt with invariants and witnesses", "Mutation script and kill ratio", "Inductive invariants for critical properties (optional; lemmas synthesized by Veil when it can)", "Evidence upgraded only after real runs"] },
+];
+const nodes = document.getElementById("phaseNodes");
+PHASES.forEach((p, i) => {
+  const w = 150;
+  const g = s("g", { class: "phase-node", tabindex: "0", role: "button", "aria-label": p.label });
+  g.append(s("rect", { x: p.x, y: 78, width: w, height: 64, rx: 14, style: "fill:var(--panel);stroke:var(--line);stroke-width:1.5" }));
+  g.append(s("text", { x: p.x + 20, y: 104, "font-size": 12, class: "muted", "font-weight": 700 }, p.n));
+  g.append(s("text", { x: p.x + w / 2 + 6, y: 117, "text-anchor": "middle", "font-size": 17, "font-weight": 650 }, p.label));
+  g.addEventListener("click", () => selectPhase(i));
+  g.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectPhase(i); } });
+  nodes.append(g);
+});
+function selectPhase(i) {
+  [...nodes.children].forEach((g, j) => g.classList.toggle("on", i === j));
+  const p = PHASES[i];
+  document.getElementById("pdKick").textContent = p.kick;
+  document.getElementById("pdTitle").textContent = p.label;
+  document.getElementById("pdBody").textContent = p.body;
+  document.getElementById("pdOut").replaceChildren(...p.out.map(o => el("li", { text: o })));
+}
+selectPhase(1);
+
+// ---- demo ----
+const T1 = {
+  n: 1, lens: "Hostile world", title: "The laptop thinks it's two hours later than the phone",
+  steps: ["Ana fixes a typo in her grocery list on her phone.", "Her laptop is offline, and its clock runs two hours fast.", "She deletes the same line on the laptop. Both devices reconnect."],
+  expected: "The edit she made last (the delete) wins.", actual: "Whichever device claims the later time wins, so a wrong clock decides.",
+  options: [
+    { ruling: "never", rec: true, text: "Never let a device's clock decide which edit wins",
+      item: { id: "C1", kind: "never", text: "Device clocks never decide which edit wins; the order the server receives them does.", witness: "A fast laptop clock makes an older delete beat a newer edit." } },
+    { ruling: "fine", text: "That's fine; clocks are usually right",
+      item: { id: "F1", kind: "fine", text: "Device clocks may decide which edit wins (accepted risk)." } },
+    { ruling: "depends", text: "It depends on whether either device was offline",
+      item: { id: "M1", kind: "depends", text: "Whether a device was offline when it edited. The state needs to know this." } },
+  ],
+};
+const T2 = {
+  n: 2, lens: "Conflicting rulings", title: "Two edits reach the server in the opposite order she made them",
+  steps: ["Ana edits a line on her phone on a train with bad signal.", "A minute later she edits the same line on her laptop, on wifi.", "The laptop's edit reaches the server first."],
+  expected: "Her later edit (the laptop one) wins.", actual: "Under the server-order rule, the phone's edit arrives last and wins.",
+  conflict: "Device clocks never decide which edit wins; the order the server receives them does.",
+  options: [
+    { ruling: "never", rec: true, text: "Keep server order, but flag it as a conflict for Ana to pick",
+      item: { id: "C2", kind: "never", text: "Edits to the same line that arrive out of order are flagged as a conflict, never silently overwritten.", witness: "A train-delayed phone edit arrives after a newer laptop edit.", supersedes: "C1" } },
+    { ruling: "fine", text: "Server order is the rule, even here",
+      item: { id: "F1", kind: "fine", text: "A delayed edit may overwrite a newer one when it arrives later." } },
+  ],
+};
+const LBL = { never: "Never", fine: "Fine", depends: "It depends" };
+let demo = { trace: T1, chosen: null, ledger: [] };
+
+function renderTrace() {
+  const t = demo.trace, card = document.getElementById("traceCard");
+  const kids = [
+    el("div", { class: "meta", text: `Scenario ${t.n} · ${t.lens}` }),
+    el("h3", { text: t.title }),
+    el("ol", {}, t.steps.map(x => el("li", { text: x }))),
+    el("div", { class: "contrast" },
+      el("div", {}, el("b", { text: "You probably expect" }), t.expected),
+      el("div", { class: "act" }, el("b", { text: "Our current rules do" }), t.actual)),
+  ];
+  if (t.conflict) kids.push(el("div", { class: "conflict-box" }, el("b", { text: "This touches an earlier ruling: " }), t.conflict));
+  t.options.forEach((o, i) => kids.push(el("button", { class: "opt" + (demo.chosen === i ? " sel" : ""), disabled: demo.chosen !== null, onclick: () => rule(i) },
+    o.rec ? el("span", { class: "tag t-rec", text: "Recommended" }) : null, el("span", { class: "tag t-" + o.ruling, text: LBL[o.ruling] }), el("span", { text: o.text }), el("span", { class: "k", text: String(i + 1) }))));
+  const res = el("div", { class: "result", id: "result" });
+  kids.push(res);
+  if (demo.chosen !== null) {
+    const o = t.options[demo.chosen], it = o.item;
+    res.classList.add("show");
+    res.style.background = `var(--${it.kind}-bg)`;
+    const what = { never: "a constraint", fine: "a freedom", depends: "a missing concept" }[it.kind];
+    res.append(el("b", { text: `Recorded ${it.id} as ${what}.` }), " ",
+      it.supersedes ? `It supersedes ${it.supersedes}: the old rule stays in the ledger, struck through.` :
+      it.kind === "depends" ? "Next question: depends on what? The agent offers concrete candidates and grows the core's state." :
+      it.kind === "fine" ? "It's now on the allow-list: deliberate, not an oversight." : "The story above is kept as its witness.");
+    const row = el("div", { class: "btnrow" });
+    if (t === T1) row.append(el("button", { class: "primary", onclick: () => { demo.trace = T2; demo.chosen = null; renderAll(); } }, "Next scenario →"));
+    row.append(el("button", { class: "ghost", onclick: () => { demo = { trace: T1, chosen: null, ledger: [] }; renderAll(); } }, "Start over"));
+    res.append(row);
+  }
+  card.replaceChildren(...kids);
+}
+function rule(i) {
+  const it = demo.trace.options[i].item;
+  demo.chosen = i;
+  if (it.supersedes) demo.ledger.forEach(x => { if (x.id === it.supersedes) x.gone = it.id; });
+  demo.ledger.push({ ...it, fresh: true });
+  renderAll();
+}
+function renderLedger() {
+  const card = document.getElementById("ledgerCard");
+  const kids = [el("h3", { text: "Ledger" }),
+    el("div", { class: "lrow" }, el("span", { class: "id", style: "color:var(--prop)", text: "P1" }), el("span", { class: "txt", text: "Replaying the same events always gives the same notes" }), el("span", { class: "ev", text: "chat-elicited" })),
+    el("div", { class: "lrow" }, el("span", { class: "id", style: "color:var(--prop)", text: "P2" }), el("span", { class: "txt", text: "An edit the server acknowledged is never lost" }), el("span", { class: "ev", text: "chat-elicited" }))];
+  if (!demo.ledger.length) kids.push(el("p", { class: "empty", text: "Rule on the scenario to add the first entry." }));
+  demo.ledger.forEach(x => {
+    const row = el("div", { class: "lrow" + (x.fresh ? " new" : "") + (x.gone ? " gone" : "") },
+      el("span", { class: "id", style: `color:var(--${x.kind})`, text: x.id }),
+      el("span", { class: "txt" }, x.text, x.witness ? el("div", { style: "font-size:12.5px;color:var(--muted)", text: "witness: " + x.witness }) : null),
+      el("span", { class: "ev", text: x.gone ? "→ " + x.gone : (x.kind === "never" ? "chat-elicited" : "") }));
+    kids.push(row);
+    x.fresh = false;
+  });
+  card.replaceChildren(...kids);
+}
+function renderAll() { renderTrace(); renderLedger(); }
+renderAll();
+document.addEventListener("keydown", e => {
+  if (/^[1-4]$/.test(e.key) && demo.chosen === null) {
+    const r = document.getElementById("traceCard").getBoundingClientRect();
+    if (r.top < innerHeight && r.bottom > 0 && Number(e.key) <= demo.trace.options.length) rule(Number(e.key) - 1);
+  }
+});
+
+// ---- evidence ladder ----
+const LADDER = [
+  ["chat-elicited", "Agreed in conversation. The starting point for everything.", "var(--taste)"],
+  ["quint-simulated", "Thousands of random runs of the executable model, no invariant broken.", "var(--prop)"],
+  ["mutant-tested", "Planted bugs are caught: a real kill ratio, e.g. 12/12.", "var(--accent)"],
+  ["model-checked", "Every state explored up to a stated bound K, or shown inductive: holds for runs of any length, even with a Lean-certified proof. Either way, only for the model, not the code.", "var(--decision)"],
+  ["DST/fuzzed", "The real implementation survives seeded hostile-world simulation.", "var(--depends)"],
+  ["proved", "A machine-checked proof.", "var(--fine)"],
+];
+document.getElementById("ladder").replaceChildren(...LADDER.map(([l, h, c]) => el("div", { class: "rung" }, el("span", { class: "bar", style: "background:" + c }), el("span", { class: "lbl", style: "color:" + c, text: l }), el("span", { class: "how", text: h }))));
+const CEIL = [["P1", "mutant-tested"], ["P2", "quint-simulated"], ["C1", "mutant-tested"], ["C2", "chat-elicited"]];
+document.getElementById("ceilDemo").replaceChildren(
+  ...CEIL.map(([id, l]) => el("div", { class: "lrow" }, el("span", { class: "id", text: id }), el("span", { class: "txt" }), el("span", { class: "ev", style: l === "chat-elicited" ? "color:var(--never);font-weight:700" : "", text: l }))),
+  el("div", { class: "ceiling" }, "Ledger ceiling: ", el("code", { text: "chat-elicited" }), " (because of C2)"));
+
+// ---- mutants ----
+const MUT = [["drop the ownership guard", 1], ["off-by-one on queue bound", 1], ["skip the epoch check", 1], ["accept a forged sender", 1], ["reset age on retry", 0], ["allow duplicate ack", 1]];
+const mg = document.getElementById("mutants");
+MUT.forEach(([name, killed], i) => {
+  const y = 36 + i * 44;
+  mg.append(s("rect", { x: 256, y, width: 240, height: 34, rx: 8, style: `fill:var(--panel);stroke:${killed ? "var(--line)" : "var(--never)"};stroke-width:${killed ? 1 : 2}` }));
+  mg.append(s("text", { x: 272, y: y + 22, "font-size": 13, class: "mono" }, "μ" + (i + 1)));
+  mg.append(s("text", { x: 300, y: y + 22, "font-size": 13 }, name));
+  mg.append(s("path", { d: `M502 ${y + 17} C 530 ${y + 17}, 530 ${killed ? 95 : 240}, 552 ${killed ? 95 : 240}`, style: `stroke:${killed ? "var(--fine)" : "var(--never)"};stroke-width:1.5;fill:none;opacity:.7`, "marker-end": "url(#arr3)" }));
+});
+</script>
+</body>
+</html>

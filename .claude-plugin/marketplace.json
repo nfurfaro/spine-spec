@@ -1,0 +1,16 @@
+{
+  "name": "spine-spec",
+  "description": "The spine plugin: grow a specification by ruling on concrete scenarios.",
+  "owner": {
+    "name": "Nick Furfaro"
+  },
+  "plugins": [
+    {
+      "name": "spine",
+      "source": "./",
+      "description": "Grow a specification by ruling on concrete what-if scenarios an agent proposes (Never / Fine / It depends).",
+      "category": "development",
+      "tags": ["specification", "formal-methods"]
+    }
+  ]
+}

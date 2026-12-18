@@ -1,0 +1,136 @@
+# spine
+
+**Grow a specification by ruling on concrete scenarios.**
+
+spine is an agent skill plus a small CLI and browser UI. An AI coding agent proposes short, concrete "what if" scenarios against a draft spec; you rule on each one (**Never**, **Fine**, or **It depends**); every ruling becomes a constraint, a freedom, or a missing concept in an append-only log. Scenario by scenario, the spec crystallizes.
+
+> **Status:** early. The `spine` binary is a Rust port of an earlier Python implementation; it is held to that implementation's behaviour by frozen corpora recorded from it, which are now the reference (see [DESIGN.md](DESIGN.md)).
+
+<!-- DEMO GIF PLACEHOLDER: replace with a short recording of a session (agent pushes a scenario, user rules, ledger updates).
+     ![A spine session](docs/demo.gif) -->
+
+## Why
+
+People are bad at writing universal rules from a blank page and good at judging a concrete case. Ask someone "what are the invariants of your sync engine?" and you get silence or platitudes. Show them "your phone and your laptop both edit the same note offline, and the laptop's clock is two hours fast; when they reconnect, the laptop's edit wins" and they will tell you at once whether that is acceptable.
+
+spine turns that into a method. The agent plays a *lawful-evil implementer*: it obeys the letter of your current draft while looking for ways to violate its spirit, and shows you each loophole as a two-to-four-step story in plain language. Your answers generalize into rules.
+
+A spec is settled when you would be happy with **any** program that satisfies it.
+
+## How a session goes
+
+1. **Seed.** The agent reads your project and drafts a *spine boundary*: the pure core's state, the closed set of events it accepts, the effects it emits, and everything left outside (clocks, disk, network, UI). It also ranks 4–8 candidate properties. You adjust the draft; you never start from a blank page.
+2. **Adversary.** One scenario at a time, drawn from four lenses: a hostile world (clock jumps, duplicate or lost events, failed writes), liveness (can anything stall forever?), attackers and untrusted callers, and edge cases. Each scenario shows what you probably expect and what the current rules actually allow. You rule:
+   - **Never** → a constraint (`C#`), with the scenario kept as its witness.
+   - **Fine** → a freedom (`F#`): deliberately allowed, not an oversight.
+   - **It depends** → a missing concept (`M#`): the draft lacks something the answer depends on, so the state grows.
+   A ruling that contradicts an earlier one is surfaced as a conflict, never silently overwritten.
+3. **Audit.** When the adversary runs dry, the agent re-probes constraints, checks each has a non-trivial witness, and promotes hidden assumptions about the environment into named host contracts (`H#`).
+4. **Persist.** The spec is frozen and rendered to `docs/spec/ledger.md` from the event log `docs/spec/ledger.events.jsonl`. Commit both.
+5. **Optional: Quint.** For critical state machines, the ledger becomes an executable [Quint](https://quint-lang.org) model, checked by simulation, mutation testing and bounded model checking. Surviving mutants come back to you as new scenarios.
+6. **Optional: Verus.** For Rust cores, a [Verus](https://github.com/verus-lang/verus) refinement proof ties the real code to the model.
+
+Inside a repository the session runs in a live browser UI served on localhost: the boundary, the property ranking and every earlier ruling stay on screen while you rule, and you can challenge an item or propose a change to the draft at any time. Outside a repository the agent asks the same questions through its harness's multiple-choice prompt.
+
+The full method is in [`skills/spine/SKILL.md`](skills/spine/SKILL.md), and there is an illustrated walkthrough in [`skills/spine/references/how-it-works.html`](skills/spine/references/how-it-works.html).
+
+## Install
+
+spine runs on **macOS and Linux**. There are no prebuilt binaries yet: build it from source with Rust **1.85 or later** ([rustup](https://rustup.rs)).
+
+```sh
+git clone https://github.com/OWNER/spine-spec
+cd spine-spec
+cargo install --path crates/spine     # installs `spine` into ~/.cargo/bin
+```
+
+Or build without installing and put `target/release/spine` on your `PATH` yourself:
+
+```sh
+cargo build --release
+```
+
+Check that the agent will find it:
+
+```sh
+spine api list
+```
+
+The optional later phases need their own tools, which spine never installs for you: [Quint](https://quint-lang.org) (and a JDK 17+ for `quint verify`) for Phase 5, and [Verus](https://github.com/verus-lang/verus) for Phase 6. [`skills/spine/references/veil/Dockerfile`](skills/spine/references/veil/Dockerfile) builds a container with Quint and Veil.
+
+## Quick start
+
+### Claude Code
+
+Add this repository as a plugin marketplace and install the plugin, from inside Claude Code:
+
+```text
+/plugin marketplace add OWNER/spine-spec
+/plugin install spine@spine-spec
+```
+
+Then, in the repository you want to specify:
+
+```text
+/spine:spine a sync engine for an offline-first notes app
+```
+
+Plugin skills are namespaced by plugin, hence `/spine:spine`. If you would rather type `/spine`, copy or symlink [`skills/spine/`](skills/spine/) to `~/.claude/skills/spine/` (all projects) or `.claude/skills/spine/` (one project) instead of installing the plugin.
+
+The plugin ships only the skill. The `spine` binary must be built and on your `PATH` as described under [Install](#install).
+
+### Other agent harnesses
+
+The skill is a plain [`SKILL.md`](skills/spine/SKILL.md) with reference files beside it. If your harness supports skills in this format, copy `skills/spine/` into its skills directory. Otherwise, point the agent at `skills/spine/SKILL.md` and ask it to follow it. The agent needs:
+
+- a shell, to run `spine` (every change is a JSON command: `spine do --root <repo> --json '<command>'`; `spine api describe <type>` prints any command's fields and a working example);
+- a way to run a command in the background and be woken when it exits (`spine wait`), so it notices your rulings in the browser.
+
+The command reference is [`skills/spine/references/ui-workflow.md`](skills/spine/references/ui-workflow.md).
+
+### Rex (optional)
+
+If you use Rex, a terminal multiplexer, `spine pane` runs the server in a split beside the agent's pane, badges the tab when your ruling is needed, and nudges the agent when you answer. Everything works without it.
+
+## Honest evidence, on two axes
+
+Every property and constraint carries an evidence label on two independent axes, and the ledger never claims more than was actually run.
+
+| Axis | What it measures | Labels, weakest to strongest |
+|---|---|---|
+| `spec` | How well the **model** is checked | `chat-elicited` → `quint-simulated` → `mutant-tested` → `model-checked` |
+| `impl` | How well the **code** is checked, and its bridge to the model | `none` → `unit-tested` → `itf-conformance` → `DST/fuzzed` → `proved` |
+
+Strong code evidence never stands in for a model, and the reverse. The core enforces the gates:
+
+- Anything above an axis floor needs the exact command, seed and bounds that produced it.
+- For an item with a model, `impl: DST/fuzzed` and `impl: proved` require `impl: itf-conformance` first (the code is first shown to conform to the model).
+- `impl: proved` requires `spec: mutant-tested` or better, and names the theorem, the prover, at least four negative controls, and the human audit surface.
+- Rewording a property resets both axes.
+
+The ledger shows one ceiling per axis: the weakest active label.
+
+## Repository layout
+
+| Path | What |
+|---|---|
+| `crates/` | The Rust implementation: `spine-core` (pure transition function), `spine-wire` (parsing, log encoding, rendering), `spine` (the CLI and server; crate `spine-spec`) |
+| `ui/` | The browser UI, embedded in the binary |
+| `skills/spine/` | The agent skill and its references |
+| `.claude-plugin/` | Claude Code plugin and marketplace manifests |
+| `DESIGN.md` | Crate rules, the frozen reference corpora, exit codes |
+
+## Platform support
+
+macOS and Linux. Windows is not supported.
+
+## License
+
+Licensed under either of
+
+- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
+- MIT license ([LICENSE-MIT](LICENSE-MIT))
+
+at your option.
+
+Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in this work by you, as defined in the Apache-2.0 license, shall be dual licensed as above, without any additional terms or conditions.

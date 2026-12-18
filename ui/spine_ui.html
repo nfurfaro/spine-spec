@@ -1,0 +1,1269 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spine</title>
+<style>
+/* Paper. Palette from the approved mockup; light text colours darkened where needed for 4.5:1 on every ground they sit on.
+   Dark kind colours carry ~20% more OKLCH chroma than the mockup (same lightness), so sunburst kinds stay distinct;
+   each is still >= 4.68:1 on every dark ground. */
+:root {
+  --bg: #f6f3ec; --side: #efebe2; --panel: #fbf9f4; --ink: #26231d; --body: #3d392f; --muted: #655e51; --faint: #b3ab9b;
+  --line: #e4dfd4; --sel: #e4dfd4; --mark: #fbe3d0;
+  --never: #a8380a; --fine: #1f5fbf; --depends: #7a5c00; --prop: #6b4fbf; --decision: #1d6b6b; --ok: #286b3d; --taste: #655e51;
+  --never-soft: #fbe3d0; --fine-soft: #e2e9f5; --depends-soft: #f2e8cc; --prop-soft: #e9e3f5; --decision-soft: #dcebe9;
+  --ring: #1f5fbf; --shadow: rgba(38, 35, 29, .16); --scrim: rgba(38, 35, 29, .22);
+  --serif: "New York", "Iowan Old Style", "Palatino Linotype", Charter, "Bitstream Charter", Georgia, serif;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --side-w: 61px;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1b1a17; --side: #171613; --panel: #22201c; --ink: #ece6da; --body: #d3ccbe; --muted: #a39b8a; --faint: #5b564c;
+    --line: #34312b; --sel: #2a2823; --mark: #3a2415;
+    --never: #fe8026; --fine: #7eadff; --depends: #e0b20b; --prop: #a887ff; --decision: #54c8bf; --ok: #86c99a; --taste: #a39b8a;
+    --never-soft: #3a2415; --fine-soft: #1e2736; --depends-soft: #352c14; --prop-soft: #2a2438; --decision-soft: #17302e;
+    --ring: #86aef2; --shadow: rgba(0, 0, 0, .5); --scrim: rgba(0, 0, 0, .45);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #1b1a17; --side: #171613; --panel: #22201c; --ink: #ece6da; --body: #d3ccbe; --muted: #a39b8a; --faint: #5b564c;
+  --line: #34312b; --sel: #2a2823; --mark: #3a2415;
+  --never: #fe8026; --fine: #7eadff; --depends: #e0b20b; --prop: #a887ff; --decision: #54c8bf; --ok: #86c99a; --taste: #a39b8a;
+  --never-soft: #3a2415; --fine-soft: #1e2736; --depends-soft: #352c14; --prop-soft: #2a2438; --decision-soft: #17302e;
+  --ring: #86aef2; --shadow: rgba(0, 0, 0, .5); --scrim: rgba(0, 0, 0, .45);
+  color-scheme: dark;
+}
+:root.side-open { --side-w: 224px; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.6 var(--sans); }
+body { display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr); min-height: 100vh; transition: grid-template-columns .18s ease; }
+button, textarea, input { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; border-radius: 8px; padding: 7px 14px; box-shadow: inset 0 0 0 1px var(--line); }
+button:hover { box-shadow: inset 0 0 0 1px var(--faint); }
+button:disabled { opacity: .45; cursor: not-allowed; }
+button.primary { background: var(--ink); color: var(--bg); box-shadow: none; font-weight: 600; }
+button.primary .kbd { opacity: .65; font-weight: 400; }
+button.ghost { box-shadow: none; color: var(--muted); padding: 4px 9px; font-size: 13px; }
+button.ghost:hover { color: var(--ink); background: var(--sel); }
+textarea, input[type=search] { width: 100%; border: 0; border-radius: 8px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); padding: 9px 11px; resize: vertical; }
+textarea { min-height: 64px; }
+textarea::placeholder, input::placeholder { color: var(--muted); }
+:focus { outline: none; }
+:focus-visible, textarea:focus, input:focus { outline: 2px solid var(--ring); outline-offset: 2px; }
+label.opt:focus-within { outline: 2px solid var(--ring); outline-offset: 2px; }
+code { font-family: var(--mono); font-size: .86em; background: var(--sel); padding: 0 4px; border-radius: 4px; overflow-wrap: anywhere; }
+.sr { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; margin: -1px; }
+.hidden { display: none !important; }
+.hint { color: var(--muted); font-size: 13.5px; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.grow { flex: 1; min-width: 0; }
+.kicker { font-size: 11.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 700; margin: 0; display: flex; align-items: center; gap: 8px; }
+.key { font-family: var(--mono); font-size: 11px; color: var(--muted); box-shadow: inset 0 0 0 1px var(--faint); border-radius: 4px; padding: 0 5px; }
+.lbl { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; font-weight: 700; color: var(--muted); }
+
+/* ---------- sidebar ---------- */
+#side { position: sticky; top: 0; height: 100vh; overflow: hidden auto; background: var(--side); border-right: 1px solid var(--line); padding: 12px; display: flex; flex-direction: column; gap: 2px; z-index: 6; }
+#side .ib { width: 36px; height: 36px; padding: 0; display: grid; place-items: center; color: var(--muted); box-shadow: none; margin-bottom: 10px; flex: none; }
+#side .ib:hover { background: var(--sel); color: var(--ink); }
+.nv { box-shadow: none; height: 38px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 11px; border-radius: 8px; font-size: 13.5px; white-space: nowrap; overflow: hidden; color: var(--muted); text-align: left; width: 100%; position: relative; }
+.nv:hover { background: var(--sel); color: var(--ink); box-shadow: none; }
+.nv[aria-current="page"] { background: var(--sel); color: var(--ink); font-weight: 600; }
+.nv svg { flex: none; }
+.nv .lab { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.nv .cnt { font-size: 12px; color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+.nv .ping { position: absolute; left: 25px; top: 8px; width: 7px; height: 7px; border-radius: 50%; background: var(--never); box-shadow: 0 0 0 2px var(--side); }
+.nv.sub { height: 30px; font-size: 13px; padding-left: 39px; }
+.nv.sub .sw { width: 8px; height: 8px; border-radius: 2px; flex: none; margin-left: -20px; margin-right: 0; }
+:root:not(.side-open) #side .lab, :root:not(.side-open) #side .cnt, :root:not(.side-open) #side .sub, :root:not(.side-open) #side .sidefoot { display: none; }
+.sidefoot { margin-top: auto; padding: 12px 8px 4px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; flex: none; }
+.sidefoot .t { font-size: 12.5px; font-weight: 600; overflow-wrap: anywhere; }
+.segs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; }
+.segs span { height: 3px; border-radius: 2px; background: var(--line); }
+.segs span.done { background: var(--muted); }
+.segs span.on { background: var(--ink); }
+@media (max-width: 760px) {
+  :root.side-open #side { position: fixed; left: 0; width: 224px; box-shadow: 0 0 40px var(--shadow); }
+  :root.side-open body { grid-template-columns: 61px minmax(0, 1fr); }
+}
+
+/* ---------- main column ---------- */
+#col { grid-column: 2; min-width: 0; display: flex; flex-direction: column; min-height: 100vh; }
+header { position: sticky; top: 0; z-index: 5; height: 56px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 24px 0 32px; font-size: 13px; color: var(--muted); background: var(--bg); border-bottom: 1px solid transparent; }
+header.scrolled { border-bottom-color: var(--line); }
+header .word { font-weight: 600; color: var(--ink); letter-spacing: .02em; }
+header .crumb { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+header .crumb .ttl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+header .crumb .here { color: var(--ink); white-space: nowrap; }
+header .sl { color: var(--faint); }
+.status-tag { font-size: 10.5px; font-weight: 700; letter-spacing: .08em; box-shadow: inset 0 0 0 1px var(--line); border-radius: 4px; padding: 0 5px; color: var(--muted); white-space: nowrap; }
+.agent { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+.agent .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+.agent.you { color: var(--never); } .agent.you .dot { background: var(--never); }
+.agent.waiting { color: var(--never); } .agent.waiting .dot { background: var(--never); animation: pulse 1.2s infinite; }
+.agent.working { color: var(--depends); } .agent.working .dot { background: var(--depends); animation: pulse 1.2s infinite; }
+@keyframes pulse { 50% { opacity: .3; } }
+#theme { width: 36px; height: 36px; padding: 0; display: grid; place-items: center; color: var(--ink); flex: none; }
+header .crumb { overflow: hidden; }
+@media (max-width: 760px) { header { padding: 0 14px; } header .crumb .ttl, header .sl.t { display: none; } }
+@media (max-width: 520px) { header .crumb .sl, header .crumb .here { display: none; } }
+
+#banners { display: flex; flex-direction: column; gap: 8px; padding: 0 32px; }
+#banners:empty { display: none; }
+.banner { max-width: 760px; width: 100%; margin: 12px auto 0; padding: 11px 15px; border-radius: 10px; font-size: 14px; }
+.banner.warn { background: var(--depends-soft); color: var(--ink); box-shadow: inset 3px 0 0 var(--depends); }
+.banner.err { background: var(--never-soft); color: var(--ink); box-shadow: inset 3px 0 0 var(--never); }
+.banner button { padding: 2px 10px; margin-left: 4px; }
+
+main { flex: 1; min-width: 0; padding: 36px 32px 48px; }
+@media (max-width: 760px) { main { padding: 24px 16px 40px; } #banners { padding: 0 16px; } }
+.column { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 22px; }
+.wide { max-width: 820px; margin: 0 auto; }
+section.blk { border-top: 1px solid var(--line); padding-top: 14px; }
+section.blk > .kicker { margin-bottom: 10px; }
+
+/* footer: phase + tally */
+footer { position: sticky; bottom: 0; z-index: 4; min-height: 44px; flex: none; display: flex; align-items: center; gap: 6px 18px; flex-wrap: wrap; padding: 6px 24px 6px 32px; font-size: 12.5px; color: var(--muted); background: var(--bg); border-top: 1px solid var(--line); }
+footer .phase { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+footer .phase .segs { width: 90px; }
+footer .phase b { color: var(--ink); font-weight: 600; }
+footer .tally { margin-left: auto; display: flex; gap: 2px 6px; flex-wrap: wrap; align-items: center; }
+footer .tally button { box-shadow: none; padding: 3px 7px; font-size: 12.5px; color: var(--muted); display: inline-flex; gap: 6px; align-items: baseline; }
+footer .tally button:hover { color: var(--ink); background: var(--sel); }
+footer .tally b { color: var(--ink); font-weight: 600; }
+
+/* tags & evidence */
+.tag { display: inline-block; font-size: 12.5px; font-weight: 650; white-space: nowrap; }
+.tag.never { color: var(--never); } .tag.fine { color: var(--fine); } .tag.depends { color: var(--depends); } .tag.other { color: var(--muted); }
+.tag.rec { font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink); box-shadow: inset 0 0 0 1px var(--faint); border-radius: 4px; padding: 0 5px; vertical-align: 2px; }
+.ev { font-family: var(--mono); font-size: 11.5px; white-space: nowrap; }
+.ev.floor { color: var(--muted); } .ev.up { color: var(--ok); }
+.evpair { display: inline-flex; gap: 10px; flex-wrap: wrap; }
+.chip { font-family: var(--mono); font-size: 12px; font-weight: 600; box-shadow: none; background: none; border-radius: 4px; padding: 0 3px; color: var(--ck, var(--ink)); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.chip:hover { background: var(--sel); box-shadow: none; text-decoration-color: currentColor; }
+
+/* ---------- session ---------- */
+.lastline { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+.lastline .ttl { color: var(--ink); max-width: 300px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.toolbar { display: flex; align-items: center; gap: 10px; min-height: 30px; }
+.scn-meta { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
+.scn-meta .dots { display: flex; gap: 4px; }
+.scn-meta .dots span { width: 8px; height: 8px; border-radius: 50%; background: var(--ink); }
+.scn-meta .dots span.ruled { background: var(--muted); }
+.scn-meta .dots span.live { background: none; box-shadow: inset 0 0 0 1.5px var(--never); }
+h1.scn-title { margin: 0; font-family: var(--serif); font-weight: 500; font-size: 40px; line-height: 1.14; letter-spacing: -.01em; overflow-wrap: anywhere; }
+@media (max-width: 760px) { h1.scn-title { font-size: 30px; } }
+ol.steps { margin: 0; padding-left: 22px; font-size: 16px; line-height: 1.65; color: var(--body); }
+ol.steps li { margin: 3px 0; padding-left: 4px; }
+ol.steps li::marker { color: var(--muted); font-size: 13px; }
+.contrast { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 620px) { .contrast { grid-template-columns: minmax(0, 1fr); } }
+.contrast > div { padding: 14px 16px; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--line); display: flex; flex-direction: column; gap: 6px; font-size: 14.5px; line-height: 1.5; min-width: 0; overflow-wrap: anywhere; }
+.contrast b { font-size: 11.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.contrast .actual { background: var(--mark); box-shadow: none; }
+.contrast .actual b { color: var(--never); }
+.conflict { margin: 0; font-size: 13.5px; line-height: 1.55; color: var(--muted); }
+.conflict ul { margin: 4px 0 0; padding: 0; list-style: none; }
+.conflict li { padding: 2px 0; color: var(--body); }
+.conflict .chip { --ck: var(--never); }
+.opts { display: flex; flex-direction: column; border-bottom: 1px solid var(--line); margin-top: 4px; }
+label.opt { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 14px; padding: 14px 4px; font-size: 15px; line-height: 1.5; border-top: 1px solid var(--line); cursor: pointer; border-radius: 2px; }
+label.opt:hover { background: color-mix(in srgb, var(--sel) 45%, transparent); }
+label.opt .k { width: 22px; height: 22px; border-radius: 5px; display: grid; place-items: center; font-family: var(--mono); font-size: 11px; color: var(--muted); box-shadow: inset 0 0 0 1px var(--faint); margin-top: 1px; }
+label.opt.sel .k { background: var(--ink); color: var(--bg); box-shadow: none; }
+label.opt .verdict { font-weight: 650; margin-right: 4px; }
+label.opt .verdict.never { color: var(--never); } label.opt .verdict.fine { color: var(--fine); } label.opt .verdict.depends { color: var(--depends); }
+label.opt .else { color: var(--muted); }
+label.opt .tag.rec { margin-left: 6px; }
+.rulebar { display: flex; align-items: flex-end; gap: 14px; }
+.rulebar textarea { flex: 1; min-height: 44px; height: 44px; background: transparent; box-shadow: none; border-bottom: 1px solid var(--line); border-radius: 0; padding: 10px 0; font-size: 15px; }
+.rulebar textarea:focus { outline: none; border-bottom: 2px solid var(--ring); padding-bottom: 9px; }
+.rulebar button.primary { padding: 10px 16px; }
+.yours { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--line); padding-top: 14px; font-size: 15px; }
+.yours .quote { color: var(--muted); font-size: 14px; }
+.empty { text-align: center; padding: 28px 8px 4px; color: var(--muted); }
+.empty p { margin: 0 0 16px; font-family: var(--serif); font-size: 22px; line-height: 1.35; color: var(--body); }
+.empty .row { justify-content: center; }
+
+/* draft: boundary, properties, taste */
+details.bnd { border-top: 1px dashed var(--line); }
+details.bnd:first-of-type { border-top: none; }
+details.bnd summary { list-style: none; cursor: pointer; padding: 8px 0; display: grid; grid-template-columns: 66px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; border-radius: 4px; }
+details.bnd summary::-webkit-details-marker { display: none; }
+details.bnd summary .k { font-weight: 650; font-size: 13.5px; }
+details.bnd summary .pv { color: var(--muted); font-family: var(--mono); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+details.bnd summary .n { color: var(--muted); font-size: 12px; }
+details.bnd[open] summary .pv { visibility: hidden; }
+pre.blk { margin: 0 0 10px; white-space: pre-wrap; font-family: var(--mono); font-size: 12.5px; line-height: 1.6; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); border-radius: 8px; padding: 10px 12px; max-height: 340px; overflow: auto; overflow-wrap: anywhere; }
+ol.props { margin: 0; padding: 0; list-style: none; counter-reset: p; }
+ol.props li { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 6px; padding: 9px 0; border-top: 1px dashed var(--line); }
+ol.props li:first-child { border-top: none; }
+ol.props li::before { counter-increment: p; content: counter(p); color: var(--muted); font-family: var(--serif); font-size: 15px; }
+ol.props .pt { font-weight: 600; }
+ol.props .pd { color: var(--muted); font-size: 13.5px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; text-align: left; box-shadow: none; padding: 0; border-radius: 2px; width: 100%; }
+ol.props .pd:hover { box-shadow: none; color: var(--body); }
+ol.props .pd.open { -webkit-line-clamp: unset; }
+ol.props .meta { display: flex; gap: 10px; margin-top: 3px; align-items: baseline; flex-wrap: wrap; }
+ul.plain { margin: 0; padding-left: 18px; color: var(--body); }
+ul.plain li { margin: 2px 0; }
+table.hosts { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+table.hosts th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); padding: 4px 8px 4px 0; font-weight: 700; }
+table.hosts td { border-top: 1px solid var(--line); padding: 7px 8px 7px 0; vertical-align: top; overflow-wrap: anywhere; }
+table.hosts td.hid { font-family: var(--mono); font-weight: 600; white-space: nowrap; }
+.composer { display: flex; flex-direction: column; gap: 8px; }
+
+/* assurance */
+.ladder { display: flex; flex-direction: column; }
+.rung { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 7px 4px 7px 16px; border-top: 1px solid var(--line); }
+.rung:last-child { border-bottom: 1px solid var(--line); }
+.rung .bar { position: absolute; left: 0; top: 9px; bottom: 9px; width: 4px; border-radius: 2px; background: var(--c); }
+.rung .ev { color: var(--c); font-size: 12.5px; }
+.rung .cnt { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.rung.zero .bar { opacity: .35; }
+.rung.ceil { background: var(--sel); }
+.rung .badge { font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em; font-weight: 800; margin-left: 10px; color: var(--ink); }
+.ceil-note { margin-top: 8px; font-size: 13.5px; color: var(--muted); }
+.axis + .axis { margin-top: 22px; }
+
+/* messages */
+details.msgs { border-top: 1px solid var(--line); padding-top: 12px; }
+details.msgs > summary { list-style: none; cursor: pointer; display: flex; gap: 8px; align-items: center; border-radius: 4px; }
+details.msgs > summary::-webkit-details-marker { display: none; }
+details.msgs > summary::after { content: "▾"; color: var(--muted); font-size: 12px; }
+details.msgs:not([open]) > summary::after { content: "▸"; }
+details.msgs[open] > summary { margin-bottom: 12px; }
+.msg { border-left: 2px solid var(--line); padding: 3px 0 3px 12px; margin-bottom: 12px; }
+.msg.pending { border-color: var(--never); } .msg.claimed { border-color: var(--depends); } .msg.answered { border-color: var(--ok); }
+.msg .who { font-size: 12px; color: var(--muted); }
+.msg .reply { margin-top: 6px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); border-radius: 8px; padding: 8px 10px; white-space: pre-wrap; }
+
+/* drawer (spec context) */
+#drawer { position: fixed; top: 0; bottom: 0; right: 0; width: min(480px, 92vw); z-index: 8; overflow: auto; padding: 16px 22px 40px; display: flex; flex-direction: column; gap: 20px;
+  background: var(--bg); border-left: 1px solid var(--line); box-shadow: 0 0 48px var(--shadow); transform: translateX(104%); transition: transform .18s ease; visibility: hidden; }
+#drawer.open { transform: none; visibility: visible; }
+#scrim { position: fixed; inset: 0; z-index: 7; background: var(--scrim); }
+
+.toast { position: fixed; bottom: 62px; left: calc(50% + var(--side-w) / 2); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 9px 15px; border-radius: 8px; z-index: 10; max-width: calc(100% - 32px); font-size: 14px; }
+
+/* ---------- ledger ---------- */
+.lx-head { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+.lx-head h1 { margin: 0; font-family: var(--serif); font-weight: 500; font-size: 36px; line-height: 1.1; }
+.lx-head .sub { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.seg { margin-left: auto; display: flex; gap: 2px; padding: 3px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--line); }
+.seg button { box-shadow: none; padding: 5px 14px; border-radius: 6px; font-size: 13px; color: var(--muted); }
+.seg button[aria-selected="true"] { background: var(--ink); color: var(--bg); }
+.lx-intro { color: var(--muted); margin: 6px 0 0; font-size: 14.5px; }
+.lx-stats { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin: 22px 0 8px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+@media (max-width: 900px) { .lx-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .lx-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.lx-stat { box-shadow: none; border-radius: 0; text-align: left; padding: 10px 12px; border-left: 1px solid var(--line); }
+.lx-stat:first-child { border-left: none; }
+.lx-stat:hover { background: var(--sel); box-shadow: none; }
+.lx-stat .num { font-family: var(--serif); font-size: 26px; line-height: 1.1; color: var(--c); }
+.lx-stat .num.ev { font-family: var(--mono); font-size: 12.5px; padding: 8px 0 5px; }
+.lx-stat .l { font-size: 12px; color: var(--muted); }
+.lx-tools { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin: 16px 0 6px; }
+.lx-tools input[type=search] { flex: 1 1 240px; width: auto; }
+.lx-tools label { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); cursor: pointer; }
+.lx-sec { scroll-margin-top: 72px; margin-top: 34px; }
+.lx-sec > .kicker { color: var(--c, var(--muted)); }
+.lx-sec > h2 { font-family: var(--serif); font-size: 26px; font-weight: 500; margin: 2px 0 4px; letter-spacing: -.005em; }
+.lx-sec > p.d { color: var(--muted); margin: 0 0 12px; font-size: 14px; }
+.lx-list { border-bottom: 1px solid var(--line); }
+.lx-row { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; gap: 4px 14px; align-items: baseline; padding: 12px 0; border-top: 1px solid var(--line); scroll-margin-top: 90px; }
+.lx-row.gone { opacity: .6; }
+.lx-row.gone .lx-text { text-decoration: line-through; }
+.lx-row.hit { animation: hit 1.8s ease-out; }
+@keyframes hit { 0%, 35% { background: var(--sel); } 100% { background: transparent; } }
+.lx-id { font-family: var(--mono); font-size: 12.5px; font-weight: 600; color: var(--c); }
+.lx-main { min-width: 0; }
+.lx-text { font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
+.lx-side { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.lx-side .evpair { flex-direction: column; gap: 0; align-items: flex-end; }
+@media (max-width: 640px) { .lx-row { grid-template-columns: 40px minmax(0, 1fr); } .lx-side { grid-column: 2; align-items: flex-start; } .lx-side .evpair { flex-direction: row; } }
+.lx-block { margin-top: 8px; padding: 2px 0 2px 12px; border-left: 2px solid var(--line); font-size: 14px; color: var(--body); overflow-wrap: anywhere; }
+.lx-block.wit { border-left-color: var(--never); }
+.lx-meta { margin-top: 6px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+.lx-meta .lbl { display: inline; margin-right: 6px; }
+.lx-dec { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 4px 12px; margin: 8px 0 0; font-size: 14px; }
+.lx-dec dt { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; font-weight: 700; padding-top: 3px; }
+.lx-dec dd { margin: 0; overflow-wrap: anywhere; }
+.lx-actions { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.lx-empty { color: var(--muted); font-size: 14px; padding: 12px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.story { display: grid; grid-template-columns: minmax(0, 1.2fr) 28px minmax(0, 1fr); padding: 14px 0; border-top: 1px solid var(--line); scroll-margin-top: 90px; }
+.story:last-child { border-bottom: 1px solid var(--line); }
+@media (max-width: 700px) { .story { grid-template-columns: minmax(0, 1fr); } .story .arrow { transform: rotate(90deg); padding: 4px 0; } }
+.story .tale ol { margin: 6px 0 0; padding-left: 20px; font-size: 14px; color: var(--body); }
+.story .arrow { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 18px; }
+.story .rule { align-self: start; padding: 12px 14px; background: var(--mark); border-radius: 10px; }
+.story .rule .lx-text { font-size: 14px; }
+.scn { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; gap: 14px; align-items: baseline; padding: 10px 0; border-top: 1px solid var(--line); scroll-margin-top: 90px; }
+.scn .n { font-family: var(--mono); color: var(--muted); font-size: 12.5px; }
+.scn .lens { font-size: 12.5px; color: var(--muted); }
+.scn .r { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; justify-content: flex-end; }
+.bgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 4px 24px; }
+.bgrid .k { font-family: var(--mono); font-size: 12.5px; font-weight: 600; margin: 8px 0 4px; }
+
+/* sunburst */
+.burst { display: flex; gap: 40px; align-items: flex-start; padding-top: 10px; scroll-margin-top: 72px; }
+@media (max-width: 880px) { .burst { flex-direction: column; align-items: center; } }
+.burst svg { flex: none; width: 380px; max-width: 100%; height: auto; overflow: visible; }
+.burst svg .seg { cursor: pointer; transition: opacity .12s ease; }
+.burst svg .seg:focus { outline: none; }
+.burst svg .seg:focus-visible { stroke: var(--ring); stroke-width: 3; }
+.burst svg.dim .seg { opacity: .35; }
+.burst svg.dim .seg.on { opacity: 1; }
+.burst svg .seg.pick { stroke: var(--ink); stroke-width: 2; }
+.burst .side { flex: 1; min-width: 0; width: 100%; display: flex; flex-direction: column; gap: 14px; }
+.legend { display: flex; flex-direction: column; }
+.legend button { box-shadow: none; border-radius: 6px; display: flex; align-items: center; gap: 10px; padding: 6px 8px; font-size: 14px; text-align: left; }
+.legend button:hover, .legend button[aria-pressed="true"] { background: var(--sel); }
+.legend .sw { width: 10px; height: 10px; border-radius: 3px; background: var(--c); flex: none; }
+.legend .n { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+.burst .note { margin: 0; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+.bdetail { border-top: 1px solid var(--line); padding-top: 12px; min-height: 120px; }
+.bdetail .lx-row { border-top: none; padding-top: 0; grid-template-columns: minmax(0, 1fr); }
+.bdetail .lx-row > .lx-id { display: none; }
+.bdetail .lx-side { align-items: flex-start; flex-direction: row; flex-wrap: wrap; gap: 4px 12px; }
+.bdetail .lx-side .evpair { flex-direction: row; gap: 10px; }
+.bdetail .chips { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 8px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}
+</style>
+</head>
+<body>
+<nav id="side" aria-label="Spine">
+  <button class="ib" id="sideToggle" aria-expanded="false" aria-controls="side" aria-label="Expand sidebar" title="Expand sidebar ( [ )">
+    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2" y="3" width="14" height="12" rx="2"/><path d="M7 3v12"/></svg>
+  </button>
+  <div id="sideNav" style="display:flex;flex-direction:column;gap:2px"></div>
+  <div class="sidefoot" id="sideFoot"></div>
+</nav>
+<div id="col">
+  <header id="hdr">
+    <div class="crumb">
+      <span class="word">spine</span>
+      <span class="status-tag" id="kick">…</span>
+      <span class="sl t">/</span><span class="ttl" id="title">Spine</span>
+      <span class="sl">/</span><span class="here" id="here"></span>
+    </div>
+    <span class="agent" id="agentPill" role="status"><span class="dot"></span><span id="agentText">Connecting…</span></span>
+    <button id="theme" aria-label="Switch to dark mode" aria-pressed="false"></button>
+  </header>
+  <div id="banners"></div>
+  <main id="session"></main>
+  <main id="explorer" class="hidden"></main>
+  <main id="assurance" class="hidden"></main>
+  <footer id="foot"><div class="phase" id="phases"></div><div class="tally" id="tally"></div></footer>
+</div>
+<div id="scrim" class="hidden"></div>
+<aside id="drawer" aria-label="Spec context"></aside>
+<div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+<script>
+"use strict";
+// The session key arrives once in the URL fragment (#t=...), printed by `spine serve`; the server never puts it
+// in the page. Keep it for this tab only (sessionStorage, so a reload works) and take it out of the address bar
+// at once, so it never sits in history or shows in a screenshot.
+const TOKEN = (() => {
+  let tok = "";
+  const m = /^#t=([A-Za-z0-9_-]+)$/.exec(location.hash);
+  if (m) {
+    tok = m[1];
+    try { sessionStorage.setItem("spine-token", tok); } catch (_) {}
+    history.replaceState(null, "", location.pathname + location.search);
+  }
+  if (!tok) try { tok = sessionStorage.getItem("spine-token") || ""; } catch (_) {}
+  return tok;
+})();
+// Opening the link again in this tab changes only the fragment, so the page doesn't reload: take the key out of
+// the address bar here too, and start over with it if it is a new one (a restarted server).
+addEventListener("hashchange", () => {
+  const m = /^#t=([A-Za-z0-9_-]+)$/.exec(location.hash);
+  if (!m) return;
+  try { sessionStorage.setItem("spine-token", m[1]); } catch (_) {}
+  history.replaceState(null, "", location.pathname + location.search);
+  if (m[1] !== TOKEN) location.reload();
+});
+// The parser gives inline <svg> its namespace; borrow it rather than spelling the URI in this file.
+const SVG_NS = document.querySelector("#sideToggle svg").namespaceURI;
+const PHASES = ["seed", "adversary", "audit", "persist", "quint"];
+const PHASE_LABEL = { seed: "Seed", adversary: "Adversary", audit: "Audit", persist: "Persist", quint: "Quint" };
+const LENS_LABEL = { hostile_world: "Hostile world", liveness: "Can it get stuck?", attacker: "Attacker", edge_case: "Edge case",
+  conflict: "Conflicting rulings", audit: "Audit re-probe", mutant: "Surviving mutant", drift: "Code drifted from the spec" };
+const LEDGER_FILE = { in_sync: "in sync", stale: "out of date", missing: "not written yet", foreign: "has outside edits" };
+const RULING_LABEL = { never: "Never", fine: "Fine", depends: "It depends", other: "Something else" };
+// Two independent axes: how well the model is checked, and how well the code is checked against it.
+const AXES = [["spec", "The model", ["chat-elicited", "quint-simulated", "mutant-tested", "model-checked"]],
+  ["impl", "The code", ["none", "unit-tested", "itf-conformance", "DST/fuzzed", "proved"]]];
+const FLOOR = { spec: "chat-elicited", impl: "none" };
+const EV_COLOR = { "chat-elicited": "var(--muted)", "quint-simulated": "var(--fine)", "mutant-tested": "var(--prop)",
+  "model-checked": "var(--ok)", "none": "var(--muted)", "unit-tested": "var(--depends)", "itf-conformance": "var(--fine)",
+  "DST/fuzzed": "var(--prop)", "proved": "var(--ok)" };
+const EV_HOW = { "chat-elicited": "agreed in conversation", "quint-simulated": "random runs of the model", "mutant-tested": "planted bugs caught",
+  "model-checked": "exhaustive up to a bound, or inductive", "none": "no code evidence yet", "unit-tested": "example tests on the real code",
+  "itf-conformance": "model traces replayed against the code", "DST/fuzzed": "real code, hostile simulation", "proved": "machine-checked refinement proof" };
+const KIND = {
+  P: { name: "Properties", one: "Property", short: "Properties", c: "var(--prop)", d: "What must always hold, in plain English, ranked by importance." },
+  C: { name: "Constraints", one: "Constraint", short: "Never", c: "var(--never)", d: "What must never happen. Each one carries the minimal story that shows it matters." },
+  F: { name: "Freedoms", one: "Freedom", short: "Fine", c: "var(--fine)", d: "What is deliberately allowed, so nobody mistakes it for an oversight and \"fixes\" it." },
+  M: { name: "Missing concepts", one: "Missing concept", short: "It depends", c: "var(--depends)", d: "Facts the rules needed that the state didn't have, and how each was resolved." },
+  D: { name: "Decisions", one: "Decision", short: "Decisions", c: "var(--decision)", d: "One-way-door choices: what was chosen, over what, why, and what would flip it." },
+};
+const KINDS = ["P", "C", "F", "M", "D"];
+const ICON = {
+  session: "M2 8a6 6 0 1 0 12 0a6 6 0 1 0-12 0M6 8a2 2 0 1 0 4 0a2 2 0 1 0-4 0",
+  ledger: "M3 4h10M3 8h10M3 12h6",
+  scenarios: "M3 3h10v10H3zM3 6.5h10",
+  context: "M3 3h10v10H3zM6 6h4v4H6z",
+  assurance: "M3 13V9M8 13V5M13 13V3",
+  sun: "M8 5a3 3 0 1 0 0 6a3 3 0 1 0 0-6M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1",
+  moon: "M13.5 9.5A5.5 5.5 0 0 1 6.5 2.5a5.5 5.5 0 1 0 7 7z",
+};
+
+let snap = null;
+let draft = { traceId: null, choice: null, text: "", clientId: null };   // unsent ruling survives re-renders
+const openItems = new Set(), openBoundary = new Set(), openProps = new Set();
+const openLadders = new Set();   // axes the user expanded while they still hold no real evidence
+let drawerOpen = false, msgsOpen = null;   // msgsOpen null: open while a message awaits the agent
+const VIEWS = ["session", "ledger", "assurance"];
+let view = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "session";
+let lxQuery = "", lxShowGone = false, lxFocus = null;
+let lxSel = null;   // sunburst selection: { item: id } or { kind: "P" }
+let composer = null, composerText = "", composerClientId = null;
+let busy = false;
+const noteDrafts = {};   // typed-but-unsaved notes win over server copies
+const noteTimers = {};
+function stored(key, fallback) { try { return localStorage.getItem(key) || fallback; } catch (_) { return fallback; } }
+function store(key, val) { try { localStorage.setItem(key, val); } catch (_) {} }
+let sideOpen = stored("spine-side", "closed") === "open";
+let lxMode = stored("spine-ledger-mode", "list") === "burst" ? "burst" : "list";
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const smooth = () => (reducedMotion.matches ? "auto" : "smooth");
+
+// "Title: long explanation" -> [title, explanation]; anything else -> [text, ""]
+function splitTitle(text) {
+  const m = /^(.{3,90}?):\s+(.+)$/s.exec(text);
+  return m && !m[1].includes("`") ? [m[1], m[2]] : [text, ""];
+}
+
+// ---- DOM helpers: data is only ever set as text nodes, never parsed as HTML ----
+function el(tag, attrs, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === "class") n.className = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else if (k === "text") n.textContent = v;
+    else n.setAttribute(k, v === true ? "" : String(v));
+  }
+  for (const k of kids.flat()) if (k !== null && k !== undefined && k !== false) n.append(k instanceof Node ? k : document.createTextNode(String(k)));
+  return n;
+}
+function svg(tag, attrs, ...kids) {
+  const n = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else if (k === "text") n.textContent = v;
+    else n.setAttribute(k, String(v));
+  }
+  for (const k of kids) if (k) n.append(k);
+  return n;
+}
+function icon(name, size) {
+  return svg("svg", { width: size || 16, height: size || 16, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", "stroke-width": 1.5, "aria-hidden": "true" },
+    svg("path", { d: ICON[name] }));
+}
+// `code` spans become <code> elements; every segment is still a text node.
+function rich(text) {
+  const out = [];
+  String(text).split(/`([^`\n]+)`/).forEach((seg, i) => { if (seg) out.push(i % 2 ? el("code", { text: seg }) : document.createTextNode(seg)); });
+  return out;
+}
+function evTag(label, prefix, detail, axis) {
+  return el("span", { class: "ev " + (label === FLOOR[axis] ? "floor" : "up"), title: detail || EV_HOW[label] || "", text: (prefix ? prefix + " " : "") + label });
+}
+// Both axes for a property or constraint; hovering shows the exact command, seed, bound, or theorem.
+function evPair(i) { return el("span", { class: "evpair" }, evTag(i.spec_evidence, "spec", i.spec_detail, "spec"), evTag(i.impl_evidence, "impl", i.impl_detail, "impl")); }
+function evDetails(i) {
+  return [["Spec evidence", i.spec_detail], ["Impl evidence", i.impl_detail]].filter(([, v]) => v)
+    .map(([k, v]) => el("span", {}, el("span", { class: "lbl", text: k }), el("code", { text: v })));
+}
+function hostTable(hcs) {
+  return el("table", { class: "hosts" }, el("thead", {}, el("tr", {}, ...["ID", "Promise", "Provider", "Check"].map(h => el("th", { text: h })))),
+    el("tbody", {}, ...hcs.map(h => el("tr", {}, el("td", { class: "hid", text: h.id }), el("td", {}, ...rich(h.promise)),
+      el("td", {}, ...rich(h.provider)), el("td", {}, ...(h.check ? rich(h.check) : [el("span", { class: "hint", text: "(unchecked)" })]))))));
+}
+function clientId() { return (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2)).replace(/[^A-Za-z0-9_-]/g, ""); }
+function toast(msg) { const t = document.getElementById("toast"); t.textContent = msg; t.classList.remove("hidden"); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.add("hidden"), 3500); }
+function toggle(set, key) { set.has(key) ? set.delete(key) : set.add(key); }
+
+async function api(path, body) {
+  const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json", "X-Spine-Token": TOKEN }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({ error: "bad response" }));
+  if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+  return data;
+}
+async function send(command) { return api("/api/command", { command }); }
+
+// ---- theme: follows the system until the user picks; the pick persists ----
+const darkQuery = matchMedia("(prefers-color-scheme: dark)");
+function isDark() { const t = document.documentElement.dataset.theme; return t ? t === "dark" : darkQuery.matches; }
+function paintTheme() {
+  const b = document.getElementById("theme"), dark = isDark();
+  b.replaceChildren(icon(dark ? "sun" : "moon"));
+  b.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
+  b.setAttribute("aria-pressed", dark ? "true" : "false");
+  b.title = b.getAttribute("aria-label");
+}
+document.getElementById("theme").addEventListener("click", () => {
+  document.documentElement.dataset.theme = isDark() ? "light" : "dark";
+  store("spine-theme", document.documentElement.dataset.theme);
+  paintTheme();
+});
+{ const t = stored("spine-theme", ""); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; }
+darkQuery.addEventListener("change", paintTheme);
+paintTheme();
+
+// ---- sidebar: icon rail by default, expands to labels and counts; the choice persists ----
+function paintSide() {
+  document.documentElement.classList.toggle("side-open", sideOpen);
+  const b = document.getElementById("sideToggle"), label = sideOpen ? "Collapse sidebar" : "Expand sidebar";
+  b.setAttribute("aria-expanded", sideOpen ? "true" : "false");
+  b.setAttribute("aria-label", label);
+  b.title = label + " ( [ )";
+}
+function setSide(open) { sideOpen = open; store("spine-side", open ? "open" : "closed"); paintSide(); }
+document.getElementById("sideToggle").addEventListener("click", () => setSide(!sideOpen));
+paintSide();
+window.addEventListener("scroll", () => document.getElementById("hdr").classList.toggle("scrolled", window.scrollY > 4), { passive: true });
+
+// ---- derived state ----
+const S = () => snap.state;
+const items = () => new Map(S().items.map(i => [i.id, i]));
+function liveTrace() { const id = S().current_trace; return id ? S().traces.find(t => t.id === id) : null; }
+function agentState() {
+  const msgs = S().messages;
+  if (msgs.some(m => m.status === "pending")) {
+    const listening = snap.bridge.waiters > 0 || snap.bridge.rex;
+    return listening ? ["waiting", "Waiting for agent"] : ["waiting", "Agent not listening"];
+  }
+  if ((S().expired_claims || []).length) return ["waiting", "Agent stalled"];
+  if (msgs.some(m => m.status === "claimed")) return ["working", "Agent working"];
+  const t = liveTrace();
+  if (t && t.status === "open") return ["you", "Your turn"];
+  return ["", "Agent's turn"];
+}
+function phaseSegs(pi) { return el("span", { class: "segs", "aria-hidden": "true" }, ...PHASES.map((p, i) => el("span", { class: i < pi ? "done" : i === pi ? "on" : "" }))); }
+
+// ---- render (every re-render keeps focus and caret, e.g. in search or a textarea) ----
+function render() {
+  const active = document.activeElement, id = active && active.id;
+  const sel = id && typeof active.selectionStart === "number" ? active.selectionStart : null;
+  renderInner();
+  if (id) { const n = document.getElementById(id); if (n && n !== document.activeElement) { n.focus({ preventScroll: true }); if (sel !== null) try { n.setSelectionRange(sel, sel); } catch (_) {} } }
+}
+function renderInner() {
+  const banners = document.getElementById("banners"); banners.replaceChildren();
+  if (snap.error) {
+    banners.append(el("div", { class: "banner err" }, el("b", { text: "The spec log can't be replayed. " }), snap.error));
+    ["session", "drawer", "explorer", "assurance", "tally", "sideNav", "sideFoot", "phases"].forEach(id => document.getElementById(id).replaceChildren());
+    document.getElementById("drawer").classList.remove("open");
+    document.getElementById("scrim").classList.add("hidden");
+    return;
+  }
+  const st = S();
+  document.getElementById("kick").textContent = st.status_label;
+  document.getElementById("kick").title = "Spine · " + st.status_label;
+  document.getElementById("title").textContent = st.title || "Untitled spec";
+  document.getElementById("title").title = st.title || "";
+  document.title = (st.title || "Spine") + " · " + PHASE_LABEL[st.phase];
+  const t = liveTrace();
+  document.getElementById("here").textContent = view === "ledger" ? "Ledger" : view === "assurance" ? "Assurance"
+    : t ? "Scenario " + t.id.slice(1) : PHASE_LABEL[st.phase];
+  const pi = PHASES.indexOf(st.phase), ph = document.getElementById("phases");
+  ph.title = PHASES.map(p => PHASE_LABEL[p]).join(" → ");
+  ph.replaceChildren(phaseSegs(pi), el("span", {}, el("b", { text: PHASE_LABEL[st.phase] }), " · step " + (pi + 1) + " of " + PHASES.length));
+
+  const [cls, txt] = agentState();
+  document.getElementById("agentPill").className = "agent " + cls;
+  document.getElementById("agentText").textContent = txt;
+
+  const ls = snap.ledger.status, name = snap.paths.ledger.split("/").pop();
+  if (ls === "foreign") banners.append(el("div", { class: "banner warn" },
+    el("b", { text: name + " has content the log didn't produce. " }),
+    "It has hand edits or predates /spine. Ask the agent to import what matters before it re-renders the ledger."));
+  if (txt === "Agent not listening") banners.append(el("div", { class: "banner warn" },
+    "Your message is saved, but nothing will wake the agent. Paste this into its terminal: ",
+    el("code", { text: snap.paths.inbox_cmd }), " ",
+    el("button", { onclick: () => navigator.clipboard.writeText(snap.paths.inbox_cmd).then(() => toast("Copied")) }, "Copy")));
+  if (txt === "Agent stalled") {
+    const mins = Math.round(S().lease_secs / 60), listening = snap.bridge.waiters > 0 || snap.bridge.rex;
+    banners.append(el("div", { class: "banner warn" },
+      el("b", { text: "The agent claimed your message but has done nothing for over " + mins + " minutes. " }),
+      listening ? "Its session may have died, so it has been nudged again; the next agent to check the inbox picks it up. If nothing happens, paste this into its terminal: "
+                : "Its session may have died. Paste this into a live agent's terminal: ",
+      el("code", { text: snap.paths.inbox_cmd }), " ",
+      el("button", { onclick: () => navigator.clipboard.writeText(snap.paths.inbox_cmd).then(() => toast("Copied")) }, "Copy")));
+  }
+  for (const v of VIEWS) document.getElementById(v === "ledger" ? "explorer" : v).classList.toggle("hidden", view !== v);
+  // Clear the hidden views so their inputs (e.g. the shared "composer" id) can't shadow the visible one.
+  document.getElementById("session").replaceChildren();
+  document.getElementById("explorer").replaceChildren();
+  document.getElementById("assurance").replaceChildren();
+  if (view === "session") renderSession();
+  else if (view === "ledger") renderExplorer();
+  else renderAssuranceView();
+  renderSide();
+  renderDrawer();
+  renderTally();
+}
+function setView(v) { view = v; history.replaceState(null, "", v === "session" ? "#" : "#" + v); render(); window.scrollTo(0, 0); }
+
+// Ledger sections, in page order. Items sections (P C W F M D) are replaced by the sunburst in that mode.
+function ledgerSections(st) {
+  const act = k => st.items.filter(i => i.kind === k && i.status === "active").length;
+  return [["sec-P", "Properties", st.property_order.length, KIND.P.c, "P"], ["sec-C", "Constraints", act("C"), KIND.C.c, "C"],
+    ["sec-W", "Witnesses", st.items.filter(i => i.kind === "C" && i.witness && i.status === "active").length, "var(--never)", "C"],
+    ["sec-F", "Freedoms", act("F"), KIND.F.c, "F"], ["sec-M", "Missing concepts", act("M"), KIND.M.c, "M"], ["sec-D", "Decisions", act("D"), KIND.D.c, "D"],
+    ["sec-T", "Scenarios", st.traces.length, "var(--muted)", null], ["sec-B", "Boundary", 4, "var(--ink)", null],
+    ["sec-H", "Host contracts", st.host_contracts.length, "var(--ink)", null], ["sec-X", "Taste & fault model", st.taste.length + st.fault_model.length, "var(--taste)", null]];
+}
+// Open the ledger at a section. In sunburst mode an item section selects its kind in the chart instead.
+function goSec(sec, kind) {
+  if (lxMode === "burst" && kind) { lxSel = { kind }; sec = "burst"; }
+  if (view !== "ledger") { view = "ledger"; history.replaceState(null, "", "#ledger"); }
+  render();
+  requestAnimationFrame(() => { const n = document.getElementById(sec); if (n) n.scrollIntoView({ behavior: smooth() }); });
+}
+function openContext() {
+  if (S().phase === "seed") {   // the draft is the Session itself in Seed
+    if (view !== "session") setView("session");
+    requestAnimationFrame(() => { const n = document.getElementById("draft-boundary"); if (n) n.scrollIntoView({ behavior: smooth() }); });
+  } else {
+    if (view !== "session") { view = "session"; history.replaceState(null, "", "#"); }
+    setDrawer(true);
+  }
+}
+function renderSide() {
+  const st = S(), [cls] = agentState();
+  const active = st.items.filter(i => i.status === "active").length;
+  const nv = (key, label, count, onclick, extra) => el("button", Object.assign({ class: "nv", "aria-label": label + (count !== "" ? ", " + count : ""), title: label, onclick }, extra || {}),
+    icon(key), el("span", { class: "lab", text: label }), el("span", { class: "cnt", text: String(count) }),
+    key === "session" && (cls === "you" || cls === "waiting") ? el("span", { class: "ping", "aria-hidden": "true" }) : null);
+  const sub = ([sec, label, n, c, kind]) => el("button", { class: "nv sub", title: label, onclick: () => goSec(sec, kind) },
+    el("span", { class: "sw", style: "background:" + c }), el("span", { class: "lab", text: label }), el("span", { class: "cnt", text: String(n) }));
+  const cur = v => (view === v ? { "aria-current": "page" } : {});
+  document.getElementById("sideNav").replaceChildren(
+    nv("session", "Session", "", () => setView("session"), cur("session")),
+    nv("ledger", "Ledger", active, () => setView("ledger"), cur("ledger")),
+    ...ledgerSections(st).filter(s => s[0] !== "sec-T").map(sub),
+    nv("scenarios", "Scenarios", st.traces.length, () => goSec("sec-T")),
+    nv("context", "Context", "", openContext, { "aria-keyshortcuts": "C", title: "Boundary, properties, host contracts, and taste (C)" }),
+    nv("assurance", "Assurance", "", () => setView("assurance"), cur("assurance")));
+  const pi = PHASES.indexOf(st.phase);
+  document.getElementById("sideFoot").replaceChildren(el("div", { class: "t", text: st.title || "Untitled spec" }), phaseSegs(pi),
+    el("div", { class: "hint", style: "font-size:12px", text: PHASE_LABEL[st.phase] + " · step " + (pi + 1) + " of " + PHASES.length }));
+}
+
+// ---------------- Ledger explorer ----------------
+function jump(id) {
+  lxFocus = id;
+  const isItem = id[0] !== "T";
+  if (lxMode === "burst" && isItem) lxSel = { item: id };
+  if (view !== "ledger") { view = "ledger"; history.replaceState(null, "", "#ledger"); }
+  render();
+  requestAnimationFrame(() => {
+    const n = document.getElementById(lxMode === "burst" && isItem ? "burst" : "lx-" + id);
+    if (n) { n.scrollIntoView({ behavior: smooth(), block: "center" }); n.classList.remove("hit"); void n.offsetWidth; n.classList.add("hit"); }
+  });
+}
+function chip(id) {
+  const k = id[0], c = id[0] === "T" ? "var(--muted)" : (KIND[k] || {}).c;
+  return el("button", { class: "chip", style: "--ck:" + c, onclick: e => { e.stopPropagation(); jump(id); }, text: id, title: "Jump to " + id });
+}
+function matches(...texts) {
+  if (!lxQuery) return true;
+  const q = lxQuery.toLowerCase();
+  return texts.some(t => t && String(t).toLowerCase().includes(q));
+}
+function rulingTag(t) { return t && t.ruling ? el("span", { class: "tag " + t.ruling.kind, text: RULING_LABEL[t.ruling.kind] }) : null; }
+function itemMatches(i) {
+  return i.kind === "D" ? matches(i.text, ...Object.values(i.fields)) : matches(i.text, i.witness, i.resolution, i.target_tier);
+}
+
+// One item, as a ruled row: id | body | evidence and actions. Used by the list and by the sunburst's detail pane.
+function itemRow(i, ctx, opts) {
+  const st = S(), { traceById, replaces } = ctx, rowId = opts && opts.noId ? null : "lx-" + i.id;
+  const statusLine = [];
+  if (i.status === "superseded") statusLine.push(el("span", {}, "Replaced by ", chip(i.superseded_by)));
+  if (i.status === "retired") statusLine.push(el("span", {}, "Retired: ", ...rich(i.retired_reason)));
+  if (replaces[i.id]) statusLine.push(el("span", {}, "Replaces ", ...replaces[i.id].map(chip)));
+  const t = i.origin_trace && traceById.get(i.origin_trace);
+  const origin = t ? el("span", { class: "row", style: "gap:6px" }, el("span", { class: "lbl", style: "margin:0", text: "From" }), chip(t.id), el("span", {}, ...rich(t.title)), rulingTag(t)) : null;
+  let body;
+  if (i.kind === "P") {
+    const [title, desc] = splitTitle(i.text), rank = st.property_order.indexOf(i.id) + 1;
+    body = [el("div", { class: "lx-text" }, el("b", { style: "font-weight:600" }, (rank || "–") + ". ", ...rich(title))),
+      desc ? el("div", { class: "hint", style: "font-size:14px;margin-top:3px" }, ...rich(desc)) : null,
+      i.target_tier ? el("div", { class: "lx-meta" }, el("span", {}, el("span", { class: "lbl", text: "Target tier" }), i.target_tier)) : null];
+  } else if (i.kind === "C") {
+    body = [el("div", { class: "lx-text" }, ...rich(i.text)),
+      i.witness ? el("div", { class: "lx-block wit" }, el("span", { class: "lbl", text: "Witness" }), ...rich(i.witness)) : null];
+  } else if (i.kind === "M") {
+    body = [el("div", { class: "lx-text" }, ...rich(i.text)),
+      el("div", { class: "lx-block", style: "border-left-color:" + (i.resolution ? "var(--ok)" : "var(--depends)") },
+        el("span", { class: "lbl", text: i.resolution ? "Resolved" : "Still open" }), ...(i.resolution ? rich(i.resolution) : ["The spec needs this fact before it can rule."]))];
+  } else if (i.kind === "D") {
+    const f = i.fields, dl = el("dl", { class: "lx-dec" });
+    [["Chosen", f.chosen], ["Over", f.over], ["Reason", f.reason], ["Flip if", f.flip_condition], ["Scope", f.scope]].filter(([, v]) => v)
+      .forEach(([k, v]) => dl.append(el("dt", { text: k }), el("dd", {}, ...rich(v))));
+    body = [el("div", { class: "lx-text" }, el("b", { style: "font-weight:600" }, ...rich(f.subject || i.text))),
+      f.subject && i.text !== f.subject ? el("div", { class: "hint" }, ...rich(i.text)) : null, dl];
+  } else body = [el("div", { class: "lx-text" }, ...rich(i.text))];
+  const meta = [origin, ...statusLine, ...evDetails(i)].filter(Boolean);
+  return el("div", { class: "lx-row" + (i.status !== "active" ? " gone" : ""), id: rowId, style: "--c:" + KIND[i.kind].c },
+    el("span", { class: "lx-id", text: i.id, title: KIND[i.kind].one }),
+    el("div", { class: "lx-main" }, ...body, meta.length ? el("div", { class: "lx-meta" }, ...meta) : null, openItems.has(i.id) ? itemActions(i) : null),
+    el("div", { class: "lx-side" },
+      (i.kind === "P" || i.kind === "C") ? evPair(i) : null,
+      i.kind === "M" ? el("span", { class: "ev", style: "color:" + (i.resolution ? "var(--ok)" : "var(--depends)"), text: i.resolution ? "resolved" : "open" }) : null,
+      el("button", { class: "ghost", "aria-expanded": openItems.has(i.id) ? "true" : "false", title: "Private note, or challenge " + i.id,
+        onclick: () => { toggle(openItems, i.id); render(); } }, (snap.notes[i.id] ? "✎ " : "") + (i.status === "active" ? "Note · Challenge" : "Note"))));
+}
+
+function renderExplorer() {
+  const st = S(), byId = items(), traceById = new Map(st.traces.map(t => [t.id, t]));
+  const replaces = {}; st.items.forEach(i => { if (i.superseded_by) (replaces[i.superseded_by] = replaces[i.superseded_by] || []).push(i.id); });
+  const ctx = { traceById, replaces };
+  const visible = i => (lxShowGone || i.status === "active");
+  const ofKind = k => st.items.filter(i => i.kind === k && visible(i));
+  const props = st.property_order.map(id => byId.get(id)).concat(lxShowGone ? st.items.filter(i => i.kind === "P" && i.status !== "active") : []);
+  const witnesses = st.items.filter(i => i.kind === "C" && i.witness && visible(i));
+  const counts = { P: props.length, C: ofKind("C").length, F: ofKind("F").length, M: ofKind("M").length, D: ofKind("D").length };
+  const total = KINDS.reduce((a, k) => a + counts[k], 0);
+
+  const head = el("div", { class: "lx-head" },
+    el("div", { style: "display:flex;flex-direction:column;gap:6px;min-width:0" }, el("h1", { text: "Ledger" }),
+      el("span", { class: "sub", title: snap.paths.ledger,
+        text: total + (total === 1 ? " item" : " items") + " · " + st.status_label + " · " + snap.paths.ledger.split("/").pop() + ": " + LEDGER_FILE[snap.ledger.status] + " · epoch e" + st.freeze_epoch })),
+    el("div", { class: "seg", role: "tablist", "aria-label": "Ledger view" },
+      ...[["list", "List"], ["burst", "Sunburst"]].map(([m, label]) => el("button", { role: "tab", id: "mode-" + m, "aria-selected": lxMode === m ? "true" : "false",
+        onclick: () => { lxMode = m; store("spine-ledger-mode", m); render(); } }, label))));
+  const intro = el("p", { class: "lx-intro", text: "Every rule in this spec, where it came from, and how strongly it has been checked. Click any ID to jump to it." });
+  const stat = (n, label, c, sec, kind) => el("button", { class: "lx-stat", style: "--c:" + c, onclick: () => goSec(sec, kind) },
+    el("div", { class: "num", text: String(n) }), el("div", { class: "l", text: label }));
+  const stats = el("div", { class: "lx-stats" },
+    ...KINDS.map(k => stat(counts[k], KIND[k].name, KIND[k].c, "sec-" + k, k)),
+    ...AXES.map(([ax, name]) => el("button", { class: "lx-stat", style: "--c:" + EV_COLOR[st.evidence_ceiling[ax]], title: EV_HOW[st.evidence_ceiling[ax]], onclick: () => setView("assurance") },
+      el("div", { class: "num ev", text: st.evidence_ceiling[ax] }), el("div", { class: "l", text: name + " ceiling" }))));
+  const search = el("input", { type: "search", id: "lxSearch", placeholder: "Search rules, stories…", "aria-label": "Search the ledger", oninput: e => { lxQuery = e.target.value; render(); } });
+  search.value = lxQuery;
+  const tools = el("div", { class: "lx-tools" }, search,
+    el("label", {}, el("input", { type: "checkbox", id: "lxGone", checked: lxShowGone, onchange: e => { lxShowGone = e.target.checked; render(); } }), "Show superseded & retired"));
+
+  const sec = (id, kind, title, desc, body, c) => el("section", { class: "lx-sec", id, style: c ? "--c:" + c : null },
+    el("div", { class: "kicker", text: kind }), el("h2", { text: title }), desc ? el("p", { class: "d", text: desc }) : null, body);
+  const none = () => el("div", { class: "lx-empty", text: lxQuery ? "Nothing matches your search." : "None yet." });
+  const list = rows => rows.length ? el("div", { class: "lx-list" }, ...rows) : none();
+
+  const parts = [head, intro, stats, tools];
+  if (lxMode === "list") {
+    const pRows = props.filter(itemMatches).map(i => itemRow(i, ctx));
+    const rows = k => ofKind(k).filter(itemMatches).map(i => itemRow(i, ctx));
+    const wRows = witnesses.filter(i => matches(i.text, i.witness)).map(i => {
+      const t = i.origin_trace && traceById.get(i.origin_trace);
+      return el("div", { class: "story", id: "lx-w-" + i.id },
+        el("div", { class: "tale" }, el("div", { class: "row" }, el("span", { class: "lbl", text: "The story" }), t ? chip(t.id) : null, rulingTag(t)),
+          t ? el("div", { style: "margin-top:4px;font-weight:600" }, ...rich(t.title)) : null,
+          t ? el("ol", {}, ...t.steps.map(s => el("li", {}, ...rich(s)))) : el("div", { style: "margin-top:4px;font-size:14.5px" }, ...rich(i.witness)),
+          t ? el("div", { class: "lx-block", style: "margin-top:10px;font-size:12.5px;color:var(--muted)" }, el("span", { class: "lbl", text: "Witness trace" }), ...rich(i.witness)) : null),
+        el("div", { class: "arrow", "aria-hidden": "true", text: "→" }),
+        el("div", { class: "rule" }, el("div", { class: "row", style: "margin-bottom:4px" }, chip(i.id), el("span", { class: "hint", text: "blocks it" }), el("span", { class: "grow" }), evPair(i)),
+          el("div", { class: "lx-text" }, ...rich(i.text))));
+    });
+    parts.push(
+      sec("sec-P", "Properties", "What must always hold", KIND.P.d, list(pRows), KIND.P.c),
+      sec("sec-C", "Constraints · never", "What must never happen", KIND.C.d, list(rows("C")), KIND.C.c),
+      sec("sec-W", "Witnesses", "The stories behind the rules", "Each constraint exists because of a concrete scenario. Here is each story, next to the rule that now blocks it.", wRows.length ? el("div", {}, ...wRows) : none(), KIND.C.c),
+      sec("sec-F", "Freedoms · fine", "What is deliberately allowed", KIND.F.d, list(rows("F")), KIND.F.c),
+      sec("sec-M", "Missing concepts · it depends", "What the state had to learn", KIND.M.d, list(rows("M")), KIND.M.c),
+      sec("sec-D", "Decisions", "One-way doors", KIND.D.d, list(rows("D")), KIND.D.c));
+  } else {
+    const pool = KINDS.flatMap(k => (k === "P" ? props : ofKind(k)).filter(itemMatches));
+    parts.push(sunburst(st, pool, ctx));
+  }
+  const tRows = st.traces.slice().reverse().filter(t => matches(t.title, t.expected, t.actual, ...t.steps)).map(t => el("div", { class: "scn", id: "lx-" + t.id },
+    el("span", { class: "n", text: t.id }),
+    el("div", { style: "min-width:0" }, el("div", {}, ...rich(t.title)), el("div", { class: "lens", text: (LENS_LABEL[t.lens] || t.lens) + (t.status === "open" ? " · awaiting your ruling" : t.status === "ruled" ? " · being recorded" : "") })),
+    el("div", { class: "r" }, ...t.outcome_items.map(chip), rulingTag(t))));
+  const bKeys = ["state", "events", "effects", "outside"].filter(k => matches(st.boundary[k]));
+  const bBody = bKeys.length ? el("div", { class: "bgrid" }, ...bKeys.map(k => el("div", {}, el("div", { class: "k", text: k }), el("pre", { class: "blk", text: st.boundary[k] || "—" })))) : none();
+  const hcs = st.host_contracts.filter(h => matches(h.id, h.promise, h.provider, h.check));
+  const hBody = hcs.length ? hostTable(hcs) : none();
+  const xBody = el("div", { class: "bgrid" },
+    el("div", {}, el("div", { class: "k", style: "color:var(--taste)", text: "Taste residue" }),
+      st.taste.length ? el("ul", { class: "plain" }, ...st.taste.map(t => el("li", {}, ...rich(t)))) : el("p", { class: "hint", text: "None." })),
+    el("div", {}, el("div", { class: "k", style: "color:var(--never)", text: "Hostile-world fault model" }),
+      el("ul", { class: "plain" }, ...st.fault_model.map(t => el("li", {}, ...rich(t))))));
+  parts.push(
+    sec("sec-T", "Scenarios", "Every scenario you ruled on", "The adversary's scenarios in order, newest first, with your ruling and what it produced.", tRows.length ? el("div", { class: "lx-list" }, ...tRows) : none()),
+    sec("sec-B", "Boundary", "The spine", "The pure core's state, inputs, and effects, and what is left to the shell.", bBody),
+    sec("sec-H", "Host & shell contracts", "What the core trusts the outside to do", "Each promise the pure core relies on but can't establish itself, who keeps it, and how that is checked.", hBody),
+    sec("sec-X", "Context", "Taste and the hostile world", null, xBody));
+  document.getElementById("explorer").replaceChildren(el("div", { class: "wide" }, ...parts));
+  if (lxFocus) { const n = document.getElementById("lx-" + lxFocus); if (n) n.classList.add("hit"); lxFocus = null; }
+}
+
+// ---------------- Sunburst ----------------
+// Inner ring: kind. Middle: one segment per item. Outer two thin rings: items whose model (spec) or code (impl)
+// evidence is above that axis's floor. Built from the same filtered items as the list.
+const TAU = Math.PI * 2;
+function pt(r, a) { return (r * Math.sin(a)).toFixed(2) + " " + (-r * Math.cos(a)).toFixed(2); }
+function arcPath(r0, r1, a0, a1) {
+  if (a1 - a0 >= TAU - 1e-6) {   // a whole ring: two half arcs per edge, hole cut by even-odd
+    return "M 0 " + -r1 + " A " + r1 + " " + r1 + " 0 1 1 0 " + r1 + " A " + r1 + " " + r1 + " 0 1 1 0 " + -r1 + " Z " +
+      "M 0 " + -r0 + " A " + r0 + " " + r0 + " 0 1 0 0 " + r0 + " A " + r0 + " " + r0 + " 0 1 0 0 " + -r0 + " Z";
+  }
+  const large = a1 - a0 > Math.PI ? 1 : 0;
+  return "M " + pt(r1, a0) + " A " + r1 + " " + r1 + " 0 " + large + " 1 " + pt(r1, a1) + " L " + pt(r0, a1) + " A " + r0 + " " + r0 + " 0 " + large + " 0 " + pt(r0, a0) + " Z";
+}
+function itemLabel(i) {
+  const ev = (i.kind === "P" || i.kind === "C") ? ", model " + i.spec_evidence + ", code " + i.impl_evidence : "";
+  return i.id + ", " + KIND[i.kind].one + (i.status !== "active" ? " (" + i.status + ")" : "") + ": " + i.text.slice(0, 140) + ev;
+}
+function sunburst(st, pool, ctx) {
+  const R = { k0: 46, k1: 88, i0: 91, i1: 136, s0: 140, s1: 152, m0: 155, m1: 167 };
+  const n = pool.length, per = n ? TAU / n : 0, pad = Math.min(0.012, per * 0.18);
+  const kinds = KINDS.filter(k => k !== "D" || pool.some(i => i.kind === "D"));
+  const counts = Object.fromEntries(KINDS.map(k => [k, pool.filter(i => i.kind === k).length]));
+  if (lxSel && lxSel.item && !pool.some(i => i.id === lxSel.item)) lxSel = null;
+  const selItem = lxSel && lxSel.item, selKind = lxSel && lxSel.kind;
+  const segs = [], items = [], outer = [];
+  let a = 0, k0 = 0;
+  const focusId = selItem || (pool[0] && pool[0].id);
+  for (const k of kinds) {
+    const m = counts[k];
+    if (m) {
+      const a0 = k0, a1 = k0 + m * per;
+      segs.push(svg("path", { class: "seg kseg" + (selKind === k ? " on pick" : ""), d: arcPath(R.k0, R.k1, a0 + (m === n ? 0 : pad), a1 - (m === n ? 0 : pad)), style: "fill:" + KIND[k].c,
+        onclick: () => { lxSel = { kind: k }; render(); }, onpointerenter: () => preview({ kind: k }) },
+        svg("title", { text: KIND[k].short + ": " + m })));
+      k0 = a1;
+    }
+  }
+  for (const i of pool) {
+    const a0 = a + (n > 1 ? pad : 0), a1 = a + per - (n > 1 ? pad : 0), on = selItem === i.id || selKind === i.kind;
+    const gone = i.status !== "active";
+    items.push(svg("path", { class: "seg iseg" + (on ? " on" : "") + (selItem === i.id ? " pick" : ""), id: "sb-" + i.id, d: arcPath(R.i0, R.i1, a0, a1),
+      style: "fill:" + KIND[i.kind].c, "fill-opacity": gone ? .25 : .62, role: "button", tabindex: i.id === focusId ? 0 : -1,
+      "aria-label": itemLabel(i), "aria-pressed": selItem === i.id ? "true" : "false", "data-id": i.id,
+      onclick: () => pick(i.id), onfocus: () => { if (!lxSel || lxSel.item !== i.id) pick(i.id); },
+      onpointerenter: () => preview({ item: i.id }), onkeydown: e => segKey(e, pool, i.id) }, svg("title", { text: i.id })));
+    if (i.kind === "P" || i.kind === "C") {
+      if (i.spec_evidence !== FLOOR.spec) outer.push(svg("path", { class: "oseg" + (on ? " on" : ""), d: arcPath(R.s0, R.s1, a0, a1), style: "fill:" + KIND[i.kind].c, "fill-opacity": .38, "aria-hidden": "true" },
+        svg("title", { text: i.id + " model: " + i.spec_evidence })));
+      if (i.impl_evidence !== FLOOR.impl) outer.push(svg("path", { class: "oseg" + (on ? " on" : ""), d: arcPath(R.m0, R.m1, a0, a1), style: "fill:" + KIND[i.kind].c, "fill-opacity": .22, "aria-hidden": "true" },
+        svg("title", { text: i.id + " code: " + i.impl_evidence })));
+    }
+    a += per;
+  }
+  const evUp = pool.filter(i => (i.kind === "P" || i.kind === "C") && (i.spec_evidence !== FLOOR.spec || i.impl_evidence !== FLOOR.impl));
+  const summary = "Sunburst of " + n + (n === 1 ? " item" : " items") + ": " + kinds.map(k => counts[k] + " " + KIND[k].short.toLowerCase()).join(", ") +
+    ". " + evUp.length + " with evidence above the floor. Use the arrow keys to move between items.";
+  const centre = selItem || (selKind ? KIND[selKind].short : null);
+  const chart = svg("svg", { viewBox: "-180 -180 360 360", role: "group", "aria-label": summary, class: lxSel ? "dim" : "",
+      onpointerleave: () => preview(null) },
+    n ? null : svg("circle", { r: (R.k0 + R.i1) / 2, fill: "none", style: "stroke:var(--sel)", "stroke-width": R.i1 - R.k0, "aria-hidden": "true" }),
+    svg("circle", { r: R.s0 - 2, fill: "none", style: "stroke:var(--line)", "stroke-width": .75, "aria-hidden": "true" }),
+    svg("g", { "aria-hidden": "true" }, ...segs), svg("g", {}, ...items), svg("g", { "aria-hidden": "true" }, ...outer),
+    svg("text", { id: "sbNum", y: centre ? 6 : 4, "text-anchor": "middle", "font-size": centre ? 22 : 30, style: "font-family:var(--serif);fill:var(--ink)", text: centre || String(n), "aria-hidden": "true" }),
+    svg("text", { id: "sbSub", y: 24, "text-anchor": "middle", "font-size": 11, style: "font-family:var(--sans);fill:var(--muted)", text: centre ? (selItem ? KIND[selItem[0]].one.toLowerCase() : counts[selKind] + " items") : (n === 1 ? "item" : n ? "items" : "no items yet"), "aria-hidden": "true" }));
+  const legend = el("div", { class: "legend", role: "group", "aria-label": "Kinds" }, ...kinds.map(k => el("button", { style: "--c:" + KIND[k].c, "aria-pressed": selKind === k ? "true" : "false",
+      onclick: () => { lxSel = selKind === k ? null : { kind: k }; render(); } },
+    el("span", { class: "sw" }), KIND[k].short, el("span", { class: "n", text: String(counts[k]) }))));
+  const note = el("p", { class: "note", text: "Inner ring: kind. Middle: one segment per item. Outer rings: items whose model (inner) or code (outer) evidence is above the floor" +
+    (evUp.length ? " (" + evUp.slice(0, 8).map(i => i.id + " " + [i.spec_evidence !== FLOOR.spec ? i.spec_evidence : null, i.impl_evidence !== FLOOR.impl ? i.impl_evidence : null].filter(Boolean).join(", ")).join("; ") + (evUp.length > 8 ? "; and " + (evUp.length - 8) + " more" : "") + ")." : "; none yet.") });
+  const detail = el("div", { class: "bdetail", id: "bdetail", "aria-live": "polite" });
+  fillDetail(detail, lxSel, pool, ctx);
+  sunburst.ctx = { pool, ctx };
+  return el("div", { class: "burst", id: "burst" }, chart, el("div", { class: "side" }, legend, note, detail));
+}
+function fillDetail(detail, sel, pool, ctx) {
+  if (sel && sel.item) {
+    const i = pool.find(x => x.id === sel.item);
+    detail.replaceChildren(el("div", { class: "kicker", style: "margin-bottom:8px;color:" + KIND[i.kind].c, text: i.id + " · " + KIND[i.kind].one }), itemRow(i, ctx, { noId: true }));
+  } else if (sel && sel.kind) {
+    const of = pool.filter(i => i.kind === sel.kind);
+    detail.replaceChildren(el("div", { class: "kicker", style: "color:" + KIND[sel.kind].c, text: KIND[sel.kind].name + " · " + of.length }),
+      el("p", { class: "hint", style: "margin:6px 0 0", text: KIND[sel.kind].d }),
+      of.length ? el("div", { class: "chips" }, ...of.map(i => el("button", { class: "chip", style: "--ck:" + KIND[i.kind].c, title: i.text, onclick: () => pick(i.id) }, i.id))) : null);
+  } else {
+    detail.replaceChildren(el("p", { class: "hint", style: "margin:0", text: pool.length ? "Point at, focus, or click a segment to see the item here." : (lxQuery ? "Nothing matches your search." : "No items yet. They appear here as you rule on scenarios.") }));
+  }
+}
+function pick(id) { lxSel = { item: id }; render(); }
+// Hover previews without re-rendering, so nothing under the pointer is replaced; it never clobbers a note being typed.
+function preview(sel) {
+  const d = document.getElementById("bdetail"), c = sunburst.ctx;
+  if (!d || !c || d.contains(document.activeElement) || (lxSel && lxSel.item && openItems.has(lxSel.item))) return;
+  const show = sel || lxSel;
+  fillDetail(d, show, c.pool, c.ctx);
+  const svgEl = d.closest(".burst").querySelector("svg");
+  svgEl.classList.toggle("dim", !!show);
+  svgEl.querySelectorAll(".iseg, .kseg, .oseg").forEach(p => p.classList.remove("on"));
+  if (show) {
+    svgEl.querySelectorAll(".iseg").forEach((p, ix) => { if (show.item ? p.dataset.id === show.item : c.pool[ix].kind === show.kind) p.classList.add("on"); });
+    svgEl.querySelectorAll(".kseg").forEach(p => { if (show.kind && p.querySelector("title").textContent.startsWith(KIND[show.kind].short + ":")) p.classList.add("on"); });
+  }
+  const id = show && (show.item || KIND[show.kind].short);
+  document.getElementById("sbNum").textContent = id || String(c.pool.length);
+}
+function segKey(e, pool, id) {
+  const ix = pool.findIndex(i => i.id === id);
+  let to = null;
+  if (e.key === "ArrowRight" || e.key === "ArrowDown") to = (ix + 1) % pool.length;
+  else if (e.key === "ArrowLeft" || e.key === "ArrowUp") to = (ix - 1 + pool.length) % pool.length;
+  else if (e.key === "Home") to = 0;
+  else if (e.key === "End") to = pool.length - 1;
+  else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(openItems, id); render(); return; }
+  else if (e.key === "Escape") { lxSel = null; render(); return; }
+  if (to === null) return;
+  e.preventDefault();
+  const n = document.getElementById("sb-" + pool[to].id);
+  if (n) n.focus();
+}
+
+// ---------------- Session ----------------
+// The draft (boundary, host contracts, ranked properties, taste): the focus in Seed, a drawer afterwards.
+const BOUNDARY_KEYS = ["state", "events", "effects", "outside"];
+let boundaryPrimed = false;   // Seed opens every boundary row once; after that the user's toggles rule
+function draftCards(st) {
+  const byId = items(), allOpen = BOUNDARY_KEYS.every(k => openBoundary.has(k));
+  const bnd = el("section", { class: "blk", id: "draft-boundary" }, el("div", { class: "kicker" }, el("span", { class: "grow", text: "Spine boundary" }),
+    st.boundary.state ? el("button", { class: "ghost", onclick: () => {
+      BOUNDARY_KEYS.forEach(k => allOpen ? openBoundary.delete(k) : openBoundary.add(k)); render(); } }, allOpen ? "Collapse" : "Expand all") : null));
+  if (!st.boundary.state) bnd.append(el("p", { class: "hint", style: "margin:0", text: "The agent hasn't proposed a draft yet." }));
+  else for (const k of BOUNDARY_KEYS) {
+    const lines = st.boundary[k].split("\n").filter(Boolean);
+    const d = el("details", { class: "bnd", open: openBoundary.has(k) },
+      el("summary", {}, el("span", { class: "k", text: k }), el("span", { class: "pv", text: lines[0] || "" }), el("span", { class: "n", text: lines.length > 1 ? lines.length + " lines" : "" })),
+      el("pre", { class: "blk", text: st.boundary[k] }));
+    d.addEventListener("toggle", () => { d.open ? openBoundary.add(k) : openBoundary.delete(k); });
+    bnd.append(d);
+  }
+  if (st.host_contracts.length) bnd.append(el("div", { class: "kicker", style: "margin:14px 0 6px", text: "Host & shell contracts" }), hostTable(st.host_contracts));
+  const props = el("section", { class: "blk" }, el("div", { class: "kicker", text: "Properties, by importance" }),
+    st.property_order.length ? el("ol", { class: "props" }, ...st.property_order.map(pid => {
+      const p = byId.get(pid);
+      const [title, desc] = splitTitle(p.text);
+      const pd = desc ? el("button", { class: "pd" + (openProps.has(pid) ? " open" : ""), "aria-expanded": openProps.has(pid) ? "true" : "false", onclick: () => { toggle(openProps, pid); render(); } }, ...rich(desc)) : null;
+      return el("li", {}, el("div", { style: "min-width:0" }, el("div", { class: "pt" }, ...rich(title)), pd, el("div", { class: "meta" }, el("span", { class: "ev", style: "color:var(--prop);font-weight:600", text: pid }), evPair(p))));
+    })) : el("p", { class: "hint", style: "margin:0", text: "None yet." }));
+  const taste = el("section", { class: "blk" }, el("div", { class: "kicker", text: "Left to taste" }),
+    st.taste.length ? el("ul", { class: "plain" }, ...st.taste.map(t => el("li", {}, ...rich(t)))) : el("p", { class: "hint", style: "margin:0", text: "Nothing yet." }));
+  const propose = el("section", { class: "blk" }, composerBox("draft", "proposal", "Propose a change to the draft",
+    "e.g. Move undo history into the core state; drop P4, it's covered by P2."));
+  return [bnd, props, taste, propose];
+}
+
+function setDrawer(open) {
+  const was = drawerOpen;
+  drawerOpen = open; render();
+  if (open) requestAnimationFrame(() => { const c = document.getElementById("drawerClose"); if (c) c.focus({ preventScroll: true }); });
+  else if (was) { const b = document.getElementById("ctxBtn"); if (b) b.focus({ preventScroll: true }); }
+}
+function drawerAvailable() { return view === "session" && S().phase !== "seed"; }
+function renderDrawer() {
+  const show = drawerOpen && drawerAvailable(), d = document.getElementById("drawer");
+  d.classList.toggle("open", show);
+  d.setAttribute("aria-hidden", show ? "false" : "true");
+  document.getElementById("scrim").classList.toggle("hidden", !show);
+  d.replaceChildren(...(show ? [el("div", { class: "toolbar" }, el("div", { class: "kicker grow", text: "Spec context" }),
+    el("button", { id: "drawerClose", class: "ghost", onclick: () => setDrawer(false) }, "Close ", el("span", { class: "key", text: "Esc" }))),
+    ...draftCards(S())] : []));
+}
+document.getElementById("scrim").addEventListener("click", () => setDrawer(false));
+
+function composerBox(ref, kind, label, placeholder) {
+  const isOpen = composer && composer.ref === ref && composer.kind === kind;
+  if (!isOpen) return el("div", {}, el("button", { onclick: () => { composer = { ref, kind }; composerText = ""; composerClientId = clientId(); render(); focusComposer(); } }, label));
+  const ta = el("textarea", { id: "composer", placeholder, "aria-label": label, oninput: e => { composerText = e.target.value; } });
+  ta.value = composerText;
+  ta.addEventListener("keydown", e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); submitComposer(); } });
+  return el("div", { class: "composer" },
+    el("div", { class: "hint", text: label + " (this wakes the agent)" }), ta,
+    el("div", { class: "row" },
+      el("button", { class: "primary", onclick: submitComposer, disabled: busy }, "Send ", el("span", { class: "kbd", text: "⌘↵" })),
+      el("button", { onclick: () => { composer = null; render(); } }, "Cancel")));
+}
+function focusComposer() { const c = document.getElementById("composer"); if (c) c.focus(); }
+async function submitComposer() {
+  if (!composer || !composerText.trim() || busy) return;
+  busy = true;
+  try {
+    await send({ type: "send_message", kind: composer.kind, ref: composer.ref, text: composerText, client_msg_id: composerClientId });
+    composer = null; composerText = ""; toast("Sent to the agent");
+  } catch (e) { toast("Not sent: " + e.message + " (retrying is safe)"); }
+  finally { busy = false; render(); }
+}
+
+// Seed: the draft is the work. Adversary/audit: the live scenario is the work. Persist/quint: the evidence is.
+function renderSession() {
+  const st = S(), parts = [];
+  if (st.phase === "seed") {
+    if (!boundaryPrimed && st.boundary.state) { BOUNDARY_KEYS.forEach(k => openBoundary.add(k)); boundaryPrimed = true; }
+    parts.push(emptyCard(st), ...draftCards(st));
+  } else {
+    const t = liveTrace();
+    parts.push(toolbar(st), ...(t ? (t.status === "open" ? openTrace(t) : ruledTrace(t)) : [emptyCard(st)]));
+    if (st.phase === "persist" || st.phase === "quint") parts.push(el("section", { class: "blk" }, el("div", { class: "kicker", text: "Assurance" }), ...assuranceAxes(st)));
+  }
+  const m = messagesCard(st);
+  if (m) parts.push(m);
+  document.getElementById("session").replaceChildren(el("div", { class: "column" }, ...parts));
+}
+// One line of feedback that the last ruling landed, plus the way into the context drawer.
+function toolbar(st) {
+  const last = st.traces.filter(x => x.status === "resolved").pop();
+  const line = last
+    ? el("div", { class: "lastline" }, el("span", { text: "Last ruling" }), el("span", { class: "ttl", title: last.title, text: last.title }), rulingTag(last),
+        last.outcome_items.length ? el("span", { class: "row", style: "gap:4px" }, "→", ...last.outcome_items.map(chip))
+          : last.outcome_note ? el("span", { title: last.outcome_note, text: "→ no new rule" }) : null)
+    : el("div", { class: "lastline", text: "No rulings yet." });
+  return el("div", { class: "toolbar" }, el("div", { class: "grow" }, line),
+    el("button", { class: "ghost", id: "ctxBtn", title: "Boundary, properties, host contracts, and taste", "aria-keyshortcuts": "C", onclick: () => setDrawer(true) }, "Context ", el("span", { class: "key", text: "C" })));
+}
+// Counts of what the rulings produced; each opens its section of the ledger.
+function renderTally() {
+  const st = S(), bar = document.getElementById("tally");
+  const show = view === "session" && st.phase !== "seed" && st.items.length > 0;
+  if (!show) { bar.replaceChildren(); return; }
+  const act = k => st.items.filter(i => i.kind === k && i.status === "active");
+  const go = (sec, kind, ...kids) => el("button", { onclick: () => goSec(sec, kind) }, ...kids);
+  const openM = act("M").filter(i => !i.resolution).length;
+  bar.replaceChildren(...[
+    go("sec-P", "P", el("b", { text: String(act("P").length) }), "properties"),
+    go("sec-C", "C", el("b", { text: String(act("C").length) }), el("span", { class: "tag never", text: "never" })),
+    go("sec-F", "F", el("b", { text: String(act("F").length) }), el("span", { class: "tag fine", text: "fine" })),
+    go("sec-M", "M", el("b", { text: String(act("M").length) }), el("span", { class: "tag depends", text: "it depends" }), openM ? " · " + openM + " open" : null),
+    act("D").length ? go("sec-D", "D", el("b", { text: String(act("D").length) }), el("span", { class: "tag", style: "color:var(--decision)", text: "decisions" })) : null,
+    el("button", { onclick: () => setView("ledger") }, el("b", { text: "Ledger →" }))].filter(Boolean));
+}
+
+function scenarioDots(st, t) {
+  const shown = st.traces.slice(-12);
+  return el("span", { class: "dots", "aria-hidden": "true" }, ...shown.map(x => el("span", { class: x.id === t.id && x.status === "open" ? "live" : x.status === "resolved" ? "" : "ruled" })));
+}
+function traceHeader(t) {
+  return [
+    el("div", { class: "scn-meta" }, scenarioDots(S(), t), el("span", { text: "Scenario " + t.id.slice(1) + " · " + (LENS_LABEL[t.lens] || t.lens) })),
+    el("h1", { class: "scn-title" }, ...rich(t.title)),
+    el("ol", { class: "steps" }, ...t.steps.map(s => el("li", {}, ...rich(s)))),
+    el("div", { class: "contrast" },
+      el("div", {}, el("b", { text: "You probably expect" }), el("span", {}, ...rich(t.expected))),
+      el("div", { class: "actual" }, el("b", { text: "Our current rules do" }), el("span", {}, ...rich(t.actual)))),
+  ];
+}
+function conflictBox(t) {
+  if (!t.conflict_with.length) return null;
+  const byId = items();
+  return el("div", { class: "conflict" }, el("span", { text: "This touches earlier rulings:" }),
+    el("ul", {}, ...t.conflict_with.map(id => el("li", {}, chip(id), " ", ...rich((byId.get(id) || { text: "" }).text)))));
+}
+
+function openTrace(t) {
+  if (draft.traceId !== t.id) draft = { traceId: t.id, choice: null, text: "", clientId: clientId() };
+  const opts = t.options.map((o, i) => el("label", { class: "opt" + (draft.choice === i ? " sel" : "") },
+    el("span", { class: "k", "aria-hidden": "true", text: String(i + 1) }),
+    el("span", {}, el("input", { type: "radio", name: "opt", class: "sr", checked: draft.choice === i, "aria-keyshortcuts": String(i + 1), onchange: () => { draft.choice = i; render(); } }),
+      el("span", { class: "verdict " + o.ruling, text: RULING_LABEL[o.ruling] + "." }), ...rich(o.text),
+      o.recommended ? el("span", { class: "tag rec", text: "Recommended" }) : null)));
+  opts.push(el("label", { class: "opt" + (draft.choice === "other" ? " sel" : "") },
+    el("span", { class: "k", "aria-hidden": "true", text: String(t.options.length + 1) }),
+    el("span", {}, el("input", { type: "radio", name: "opt", class: "sr", checked: draft.choice === "other", "aria-keyshortcuts": String(t.options.length + 1), onchange: () => { draft.choice = "other"; render(); focusRuling(); } }),
+      el("span", { class: "else", text: "Something else. None of these fit. I'll explain." }))));
+  const ta = el("textarea", { id: "rulingText", "aria-label": draft.choice === "other" ? "What should happen instead?" : "Context for the agent (optional)",
+    placeholder: draft.choice === "other" ? "What should happen instead?" : "Add context for the agent (optional)", oninput: e => { draft.text = e.target.value; } });
+  ta.value = draft.text;
+  ta.addEventListener("keydown", e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); submitRuling(t); } });
+  const can = draft.choice !== null && (draft.choice !== "other" || draft.text.trim());
+  return [...traceHeader(t), conflictBox(t),
+    el("div", { class: "opts", role: "radiogroup", "aria-label": "Your ruling" }, ...opts),
+    el("div", { class: "rulebar" }, ta,
+      el("button", { class: "primary", "aria-keyshortcuts": "Control+Enter Meta+Enter", onclick: () => submitRuling(t), disabled: busy || !can }, "Rule ", el("span", { class: "kbd", text: "⌘↵" }))),
+    el("div", { class: "hint", style: "margin-top:-12px", text: "Keys 1–" + (t.options.length + 1) + " pick an option." })].filter(Boolean);
+}
+function focusRuling() { setTimeout(() => { const r = document.getElementById("rulingText"); if (r) r.focus(); }, 0); }
+async function submitRuling(t) {
+  if (busy || draft.choice === null) return;
+  if (draft.choice === "other" && !draft.text.trim()) { focusRuling(); return; }
+  busy = true;
+  try {
+    await send({ type: "rule_trace", trace_id: t.id, option_index: draft.choice === "other" ? null : draft.choice, text: draft.text, client_msg_id: draft.clientId });
+    toast("Ruling sent");
+  } catch (e) { toast("Not sent: " + e.message + " (retrying is safe)"); }
+  finally { busy = false; render(); }
+}
+function rulingSummary(t) {
+  const r = t.ruling, chosen = r.option_index === null ? null : t.options[r.option_index];
+  return el("div", {}, el("span", { class: "tag " + r.kind, text: RULING_LABEL[r.kind] + "." }), " ", ...(chosen ? rich(chosen.text) : []),
+    r.text ? el("div", { class: "quote", style: "margin-top:4px" }, "“", ...rich(r.text), "”") : null);
+}
+function ruledTrace(t) {
+  return [...traceHeader(t), conflictBox(t),
+    el("div", { class: "yours" }, el("div", { class: "kicker", text: "Your ruling" }), rulingSummary(t),
+      el("p", { class: "hint", style: "margin:6px 0 0", text: "The agent is turning this into the ledger and checking it against your earlier rulings." }))].filter(Boolean);
+}
+function emptyCard(st) {
+  const msg = {
+    seed: "The agent is drafting the spine. Check the boundary and the property ranking below.",
+    adversary: "Waiting for the next scenario from the adversary.",
+    audit: "Audit: the agent is re-checking each constraint with fresh boundary cases.",
+    persist: "The spec is frozen. Ask for changes or move on to an executable Quint model.",
+    quint: "Quint phase: the Assurance panel below fills in as real tool runs complete.",
+  }[st.phase];
+  const pending = new Set(st.messages.filter(m => m.kind === "phase_request" && m.status !== "answered").map(m => m.ref));
+  const btnLabel = { adversary: st.phase === "seed" ? "Draft looks right: start the adversary" : "Reopen the adversary",
+    audit: "The adversary's run dry: start the audit", persist: "Freeze the spec", quint: "Build the Quint model" };
+  return el("div", { class: "empty" }, el("p", { text: msg }),
+    el("div", { class: "row" }, ...st.allowed_phases.map(p => pending.has(p)
+      ? el("span", { class: "hint", text: "Asked for " + PHASE_LABEL[p] + "…" })
+      : el("button", { onclick: () => requestPhase(p), disabled: busy }, btnLabel[p] || ("Move to " + PHASE_LABEL[p])))));
+}
+async function requestPhase(p) {
+  busy = true;
+  try { await send({ type: "send_message", kind: "phase_request", ref: p, text: "", client_msg_id: clientId() }); toast("Asked the agent"); }
+  catch (e) { toast("Not sent: " + e.message); }
+  finally { busy = false; render(); }
+}
+function assuranceAxes(st) {
+  const graded = st.items.filter(i => i.status === "active" && (i.kind === "P" || i.kind === "C"));
+  const out = [];
+  for (const [ax, name, labels] of AXES) {
+    const key = ax + "_evidence";
+    const by = Object.fromEntries(labels.map(l => [l, graded.filter(i => i[key] === l)]));
+    const ceil = st.evidence_ceiling[ax];
+    // Until something on this axis rises above its floor, every rung but the floor is empty: show the floor alone.
+    const bare = graded.length > 0 && by[labels[0]].length === graded.length;
+    const shown = bare && !openLadders.has(ax) ? [labels[0]] : labels.slice().reverse();
+    const ladder = el("div", { class: "ladder" }, ...shown.map(l => {
+      const n = by[l].length, isCeil = l === ceil && graded.length > 0;
+      return el("div", { class: "rung" + (n ? "" : " zero") + (isCeil ? " ceil" : ""), style: "--c:" + EV_COLOR[l], title: EV_HOW[l] },
+        el("span", { class: "bar" }),
+        el("span", {}, el("span", { class: "ev", text: l }), isCeil ? el("span", { class: "badge", text: "ceiling" }) : null),
+        el("span", { class: "cnt", text: n ? n + (n === 1 ? " rule" : " rules") : "–" }));
+    }));
+    let note;
+    if (!graded.length) note = "No properties or constraints yet.";
+    else if (by[labels[0]].length === graded.length) note = ax === "spec"
+      ? "Everything is agreed in conversation so far. Labels move up only after real Quint runs and mutation tests."
+      : "No code evidence yet. Labels move up only after real test, conformance, DST, or proof runs.";
+    else note = "Held at " + ceil + " by " + by[ceil].map(i => i.id).join(", ") + ". Raise those to raise the whole spec.";
+    const head = el("div", { class: "row", style: "margin-bottom:6px" }, el("span", { class: "lbl grow", text: name }),
+      bare ? el("button", { class: "ghost", "aria-expanded": openLadders.has(ax) ? "true" : "false", onclick: () => { toggle(openLadders, ax); render(); } },
+        openLadders.has(ax) ? "Hide empty levels" : "Show all " + labels.length + " levels") : null);
+    out.push(el("div", { class: "axis" }, head, ladder, el("div", { class: "ceil-note", text: note })));
+  }
+  return out;
+}
+function renderAssuranceView() {
+  const st = S();
+  document.getElementById("assurance").replaceChildren(el("div", { class: "column" },
+    el("div", { class: "lx-head" }, el("div", { style: "display:flex;flex-direction:column;gap:6px" }, el("h1", { text: "Assurance" }),
+      el("span", { class: "sub", text: "How strongly each property and constraint has been checked, on two independent axes." }))),
+    ...assuranceAxes(st)));
+}
+// Challenges, proposals, and phase requests with the agent's replies; hidden until there is one,
+// open on its own while any is still waiting for the agent.
+function messagesCard(st) {
+  const convo = st.messages.filter(m => m.kind !== "ruling").reverse();
+  if (!convo.length) return null;
+  const waiting = convo.filter(m => m.status !== "answered").length, open = msgsOpen === null ? waiting > 0 : msgsOpen;
+  const d = el("details", { class: "msgs", open },
+    el("summary", {}, el("span", { class: "kicker grow", text: "Messages" }),
+      el("span", { class: "hint", text: convo.length + (waiting ? " · " + waiting + " waiting for the agent" : "") })),
+    ...convo.map(m => el("div", { class: "msg " + m.status },
+      el("div", { class: "who", text: ({ challenge: "You challenged ", proposal: "You proposed", phase_request: "You asked to move to " })[m.kind] + (m.ref && m.ref !== "draft" ? m.ref : "") + " · " + m.status }),
+      m.text ? el("div", {}, ...rich(m.text)) : null,
+      m.reply ? el("div", { class: "reply" }, ...rich(m.reply)) : null)));
+  d.addEventListener("toggle", () => { if (d.open !== open) msgsOpen = d.open; });
+  return d;
+}
+
+// Private note and challenge for one item, opened from its Ledger row.
+function itemActions(i) {
+  const d = el("div", { class: "lx-actions" });
+  const noteTa = el("textarea", { id: "note-" + i.id, "aria-label": "Private note on " + i.id, placeholder: "Private note (saved quietly, never sent to the agent)", style: "min-height:44px" });
+  noteTa.value = i.id in noteDrafts ? noteDrafts[i.id] : (snap.notes[i.id] || "");
+  noteTa.addEventListener("input", () => {
+    noteDrafts[i.id] = noteTa.value;
+    clearTimeout(noteTimers[i.id]);
+    noteTimers[i.id] = setTimeout(() => {
+      const sent = noteDrafts[i.id];
+      api("/api/note", { target: i.id, text: sent })
+        .then(() => { if (noteDrafts[i.id] === sent) delete noteDrafts[i.id]; })  // keep newer keystrokes
+        .catch(e => toast("Note not saved: " + e.message));
+    }, 600);
+  });
+  d.append(noteTa);
+  if (i.status === "active") d.append(composerBox(i.id, "challenge", "Challenge " + i.id, "What's wrong with it? A scenario where it gives the wrong answer helps most."));
+  return d;
+}
+
+// ---- keyboard ----
+document.addEventListener("keydown", e => {
+  if (!snap || snap.error) return;
+  const t = liveTrace();
+  const typing = /^(TEXTAREA|INPUT)$/.test(document.activeElement && document.activeElement.tagName) && document.activeElement.type !== "radio" && document.activeElement.type !== "checkbox";
+  const plain = !typing && !e.metaKey && !e.ctrlKey && !e.altKey;
+  if (e.key === "Escape" && drawerOpen) { setDrawer(false); return; }
+  if (e.key === "Escape" && sideOpen && matchMedia("(max-width: 760px)").matches) { setSide(false); return; }
+  if (plain && e.key === "[") { e.preventDefault(); setSide(!sideOpen); return; }
+  if (plain && e.key.toLowerCase() === "c" && drawerAvailable()) { setDrawer(!drawerOpen); return; }
+  if (t && t.status === "open") {
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !typing) { e.preventDefault(); submitRuling(t); return; }
+    if (plain && /^[1-5]$/.test(e.key)) {
+      const n = Number(e.key) - 1;
+      if (n < t.options.length) draft.choice = n; else if (n === t.options.length) { draft.choice = "other"; focusRuling(); } else return;
+      render();
+    }
+  }
+});
+
+// ---- live updates (preserve focus + caret across re-renders) ----
+function applySnapshot(s) { snap = s; render(); }
+async function bootstrap() {
+  const res = await fetch("/api/bootstrap", { headers: { "X-Spine-Token": TOKEN } });
+  if (!res.ok) throw Object.assign(new Error("bootstrap " + res.status), { status: res.status });
+  applySnapshot(await res.json());
+}
+function connect() {
+  const es = new EventSource("/api/events?token=" + encodeURIComponent(TOKEN));
+  es.onmessage = ev => applySnapshot(JSON.parse(ev.data));
+  es.onerror = () => { document.getElementById("agentText").textContent = "Reconnecting…"; es.close(); setTimeout(() => bootstrap().then(connect, e => (keyRejected(e) ? noKey() : connect())), 1500); };
+}
+// A key the server refuses (a restarted server issues a new one) is dropped, so the link can supply a fresh one.
+function keyRejected(e) {
+  if (e.status !== 401 && e.status !== 403) return false;
+  try { sessionStorage.removeItem("spine-token"); } catch (_) {}
+  return true;
+}
+function noKey() {
+  document.getElementById("agentText").textContent = "No key";
+  document.querySelectorAll("header .crumb > :not(.word)").forEach(n => n.classList.add("hidden"));
+  document.getElementById("session").replaceChildren(el("div", { class: "column" }, el("div", { class: "empty" },
+    el("p", {}, "Open spine from the link ", el("code", { text: "spine serve" }), " printed (it carries a one-time key)."),
+    el("div", { class: "hint", text: "This page has no key for the server, so it can't show or change anything." }))));
+}
+if (!TOKEN) noKey();
+else bootstrap().then(connect, e => { if (keyRejected(e)) { noKey(); return; } document.getElementById("agentText").textContent = "Server unreachable"; setTimeout(() => bootstrap().then(connect), 2000); });
+</script>
+</body>
+</html>

@@ -1,0 +1,85 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+The event log format (`docs/spec/*.events.jsonl`) is the public contract: a change
+that stops an existing log from replaying is a breaking change.
+
+## [Unreleased]
+
+### Added
+
+- Rust workspace (`spine-core`, `spine-wire`, and the `spine` binary in crate
+  `spine-spec`), ported from the Python reference implementation and held to it by
+  frozen parity corpora (core: `crates/spine-wire/tests/corpus/`; CLI:
+  `crates/spine/tests/fixtures/cli_golden.jsonl.gz`), which are now the reference: the
+  Python implementation and the generators were removed after the port. The binary
+  replaces `spine.py`; see DESIGN.md for the deliberate differences.
+- A new browser UI ("paper"): a collapsible left sidebar (collapsed by default), the
+  ledger's items as a sunburst (a toggle), and a light/dark toggle.
+- The `/spine` agent skill under `skills/spine/`, packaged as a Claude Code plugin
+  with a marketplace manifest.
+- Dual licensing under MIT OR Apache-2.0.
+- CI on Linux and macOS: formatting, clippy, and the Rust tests (including both frozen
+  corpora).
+
+### Changed (behaviour; parity corpus v2)
+
+- Replaying a log entry with an unknown `actor` is a corrupt-log error (exit 3) naming
+  the line (was an uncaught `ValueError`).
+- A command whose `type` is not a string is `unknown command type …` (exit 2; exit 3 on
+  replay) (was an uncaught `TypeError`).
+- `impl: proved` reads `negative_controls` in ASCII digits only.
+- A trailing newline is rejected in ids, `client_msg_id`, host-contract ids, timestamps
+  and OSC record ids, and in the shell's `--name`, note targets and Rex session/block
+  ids (Python's `$` matched before a final newline). A negative-number argument is
+  ASCII digits only.
+- Errors spine does not classify (an OS error, an undecodable or malformed file, a
+  thread that can't start) exit 70 (was 1), still with the one-line JSON error on
+  stderr.
+- `spine stop` returns only once the server has shut down and removed `server.json`
+  (waiting up to 5 s; otherwise it fails with exit 1 and says so). A `server.json` left
+  by a server that died is removed.
+- Both corpora regenerated as version 2 (core reference SHA-1 `e75bf4a5…`; CLI
+  provenance in `crates/spine/tests/fixtures/README.md`).
+
+### Security
+
+Shell hardening; each diverges on purpose from the Python reference, which had the same
+bug (details in DESIGN.md, "Shell behaviour that differs from the reference"):
+
+- HTTP request smuggling: a response sent before the request body is fully read now
+  says `Connection: close` and ends the connection, so body bytes are never parsed as
+  a request; `Transfer-Encoding`, a repeated or non-numeric `Content-Length`, and
+  malformed header lines (no colon, whitespace before it, obs-fold) are refused with 400.
+- `render` no longer writes through a symlink planted at the temp path; `.spine/`, the
+  runtime directory and `.spine/.gitignore` must not be symlinks and must be owned by
+  the user, and are never chmodded or written through a symlink.
+- `stop` signals the recorded pid only after the server on the recorded port proves its
+  identity (a random `server_id` in `server.json`, answered at `GET /server-id`);
+  otherwise it reports a stale `server.json`, removes it, and signals nothing.
+- A `server.json` pid that is missing, zero or negative is rejected as a corrupt runtime
+  file instead of addressing a process group (or overflowing on `i32::MIN`).
+- The session token is no longer embedded in the served page, where anything that could
+  reach the port (such as another account on the same machine) could read it. `spine
+  serve` prints the link to open as `http://127.0.0.1:PORT/#t=<token>`: the token rides
+  in the URL fragment, which browsers never send to the server, and the page removes it
+  from the address bar. It is never written to disk; `server.json` and `status` show the
+  key-less URL.
+
+### Fixed
+
+- `serve` survives `accept()` running out of descriptors or memory (backs off and
+  retries), serves at most 64 connections at once, and bounds the time to receive a
+  request head or body overall (slow-trickle clients).
+- A thread that can't start is a typed error instead of a panic, and `server.json` is
+  removed on every `serve` exit path once written.
+- Two servers for one spec can no longer start at once.
+- SSE snapshots are delivered in the order they were taken.
+- A command whose append succeeded is reported as committed even if the log's file key
+  can't be read afterwards.
+- Directories are fsynced after atomic renames and after the log is created.
+- A signal arriving while the server drains an unread request body no longer cuts the
+  drain short (which could reset the connection before the peer read the response).

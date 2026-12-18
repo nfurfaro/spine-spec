@@ -1,0 +1,13 @@
+{
+  "name": "spine",
+  "displayName": "spine",
+  "version": "0.1.0",
+  "description": "Grow a specification by ruling on concrete what-if scenarios an agent proposes. Ships the /spine skill; the spine CLI is built separately with cargo.",
+  "author": {
+    "name": "Nick Furfaro"
+  },
+  "homepage": "https://github.com/OWNER/spine-spec",
+  "repository": "https://github.com/OWNER/spine-spec",
+  "license": "MIT OR Apache-2.0",
+  "keywords": ["specification", "invariants", "state-machine", "quint", "verus", "formal-methods"]
+}

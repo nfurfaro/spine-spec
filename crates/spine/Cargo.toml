@@ -1,0 +1,28 @@
+[package]
+name = "spine-spec"
+description = "Grow a specification by ruling on concrete scenarios: live browser UI and agent CLI."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "spine_spec"
+path = "src/lib.rs"
+
+[[bin]]
+name = "spine"
+path = "src/main.rs"
+
+[dependencies]
+spine-core = { path = "../spine-core" }
+spine-wire = { path = "../spine-wire" }
+serde_json = { version = "1", features = ["preserve_order"] }
+# flock(2), O_NOFOLLOW opens and kill(2) without `unsafe` (the workspace forbids it).
+rustix = { version = "1", features = ["fs", "process", "std"] }
+# SIGTERM/SIGINT -> a flag the serve loop polls, so `spine stop` shuts down cleanly.
+signal-hook = "0.3"
+
+[lints]
+workspace = true

@@ -1,0 +1,15 @@
+[package]
+name = "spine-wire"
+description = "Parse, encode, replay, view, and render for spine: JSON in, JSON and Markdown out. Pure, no I/O."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+spine-core = { path = "../spine-core" }
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[lints]
+workspace = true
