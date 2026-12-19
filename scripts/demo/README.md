@@ -20,5 +20,9 @@ On Linux, Chromium needs some system libraries; `npx playwright install-deps chr
 installs them. Options: `--spine <path>` (default `target/release/spine`), `--no-gif` (only the
 example), `--frames <dir>` (also save each frame as a PNG, for review).
 
+The README's screenshots in `docs/screenshots/` are frames of the same recording, copied by hand
+from a `--frames` run: `scenario.png` is frame 02, `conflict.png` frame 06 and `ledger-dark.png`
+frame 10. If `session.mjs` changes, check the frame numbers before copying.
+
 Timestamps in the log are the recording's, so every run changes the log; the rendered ledger
 changes only if the session or the renderer did. Commit the example and the GIF together.
