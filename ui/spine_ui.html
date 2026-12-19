@@ -10,10 +10,10 @@
    each is still >= 4.68:1 on every dark ground. */
 :root {
   --bg: #f6f3ec; --side: #efebe2; --panel: #fbf9f4; --ink: #26231d; --body: #3d392f; --muted: #655e51; --faint: #b3ab9b;
-  --line: #e4dfd4; --sel: #e4dfd4; --mark: #fbe3d0;
-  --prop-fill: #7048e8; --never-fill: #e8590c; --fine-fill: #1c7ed6; --depends-fill: #e8a400; --decision-fill: #0ca678;
-  --never: #a8380a; --fine: #1f5fbf; --depends: #7a5c00; --prop: #6b4fbf; --decision: #1d6b6b; --ok: #286b3d; --taste: #655e51;
-  --never-soft: #fbe3d0; --fine-soft: #e2e9f5; --depends-soft: #f2e8cc; --prop-soft: #e9e3f5; --decision-soft: #dcebe9;
+  --line: #e4dfd4; --sel: #e4dfd4; --mark: #f8dcd8;
+  --prop-fill: #7048e8; --never-fill: #c92a2a; --fine-fill: #2f9e44; --depends-fill: #e8590c; --decision-fill: #0ca678;
+  --never: #a61b1b; --fine: #256b38; --depends: #a8380a; --prop: #6b4fbf; --decision: #1d6b6b; --ok: #286b3d; --taste: #655e51;
+  --never-soft: #f8dcd8; --fine-soft: #dcecdc; --depends-soft: #fbe3d0; --prop-soft: #e9e3f5; --decision-soft: #dcebe9;
   --ring: #1f5fbf; --shadow: rgba(38, 35, 29, .16); --scrim: rgba(38, 35, 29, .22);
   --serif: "New York", "Iowan Old Style", "Palatino Linotype", Charter, "Bitstream Charter", Georgia, serif;
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
@@ -24,20 +24,20 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #1b1a17; --side: #171613; --panel: #22201c; --ink: #ece6da; --body: #d3ccbe; --muted: #a39b8a; --faint: #5b564c;
-    --line: #34312b; --sel: #2a2823; --mark: #3a2415;
-    --prop-fill: #a887ff; --never-fill: #fe8026; --fine-fill: #7eadff; --depends-fill: #e0b20b; --decision-fill: #54c8bf;
-    --never: #fe8026; --fine: #7eadff; --depends: #e0b20b; --prop: #a887ff; --decision: #54c8bf; --ok: #86c99a; --taste: #a39b8a;
-    --never-soft: #3a2415; --fine-soft: #1e2736; --depends-soft: #352c14; --prop-soft: #2a2438; --decision-soft: #17302e;
+    --line: #34312b; --sel: #2a2823; --mark: #3a1a1a;
+    --prop-fill: #a887ff; --never-fill: #e5484d; --fine-fill: #6fcf85; --depends-fill: #fe8026; --decision-fill: #54c8bf;
+    --never: #f0605f; --fine: #6fcf85; --depends: #fe8026; --prop: #a887ff; --decision: #54c8bf; --ok: #86c99a; --taste: #a39b8a;
+    --never-soft: #3a1a1a; --fine-soft: #1a2e20; --depends-soft: #3a2415; --prop-soft: #2a2438; --decision-soft: #17302e;
     --ring: #86aef2; --shadow: rgba(0, 0, 0, .5); --scrim: rgba(0, 0, 0, .45);
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --bg: #1b1a17; --side: #171613; --panel: #22201c; --ink: #ece6da; --body: #d3ccbe; --muted: #a39b8a; --faint: #5b564c;
-  --line: #34312b; --sel: #2a2823; --mark: #3a2415;
-  --prop-fill: #a887ff; --never-fill: #fe8026; --fine-fill: #7eadff; --depends-fill: #e0b20b; --decision-fill: #54c8bf;
-  --never: #fe8026; --fine: #7eadff; --depends: #e0b20b; --prop: #a887ff; --decision: #54c8bf; --ok: #86c99a; --taste: #a39b8a;
-  --never-soft: #3a2415; --fine-soft: #1e2736; --depends-soft: #352c14; --prop-soft: #2a2438; --decision-soft: #17302e;
+  --line: #34312b; --sel: #2a2823; --mark: #3a1a1a;
+  --prop-fill: #a887ff; --never-fill: #e5484d; --fine-fill: #6fcf85; --depends-fill: #fe8026; --decision-fill: #54c8bf;
+  --never: #f0605f; --fine: #6fcf85; --depends: #fe8026; --prop: #a887ff; --decision: #54c8bf; --ok: #86c99a; --taste: #a39b8a;
+  --never-soft: #3a1a1a; --fine-soft: #1a2e20; --depends-soft: #3a2415; --prop-soft: #2a2438; --decision-soft: #17302e;
   --ring: #86aef2; --shadow: rgba(0, 0, 0, .5); --scrim: rgba(0, 0, 0, .45);
   color-scheme: dark;
 }
@@ -1025,7 +1025,7 @@ function traceHeader(t) {
     el("ol", { class: "steps" }, ...t.steps.map(s => el("li", {}, ...rich(s)))),
     el("div", { class: "contrast" },
       el("div", {}, el("b", { text: "You probably expect" }), el("span", {}, ...rich(t.expected))),
-      el("div", { class: "actual" }, el("b", { text: "Our current rules do" }), el("span", {}, ...rich(t.actual)))),
+      el("div", { class: "actual" }, el("b", { text: "Our current rules say" }), el("span", {}, ...rich(t.actual)))),
   ];
 }
 function conflictBox(t) {

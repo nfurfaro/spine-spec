@@ -495,7 +495,7 @@ function renderTrace() {
     el("ol", {}, t.steps.map(x => el("li", { text: x }))),
     el("div", { class: "contrast" },
       el("div", {}, el("b", { text: "You probably expect" }), t.expected),
-      el("div", { class: "act" }, el("b", { text: "Our current rules do" }), t.actual)),
+      el("div", { class: "act" }, el("b", { text: "Our current rules say" }), t.actual)),
   ];
   if (t.conflict) kids.push(el("div", { class: "conflict-box" }, el("b", { text: "This touches an earlier ruling: " }), t.conflict));
   t.options.forEach((o, i) => kids.push(el("button", { class: "opt" + (demo.chosen === i ? " sel" : ""), disabled: demo.chosen !== null, onclick: () => rule(i) },
