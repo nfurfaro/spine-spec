@@ -6,6 +6,7 @@ mod common;
 use common::*;
 use serde_json::{Value, json};
 use spine_spec::clock::SystemClock;
+use spine_spec::pair::Pairing;
 use spine_spec::runtime::Runtime;
 use spine_spec::server::{Limits, Server};
 use spine_spec::store::Store;
@@ -99,6 +100,7 @@ fn post(port: u16, path: &str, body: &Value, headers: &[(&str, &str)]) -> Resp {
 struct TestServer {
     port: u16,
     token: String,
+    pairing: Arc<Pairing>,
     stop: Arc<AtomicBool>,
     _repo: TempRepo,
 }
@@ -131,7 +133,8 @@ fn start() -> TestServer {
         "/bin/spine".into(),
     ));
     let token = "t".repeat(43);
-    let server = Server::bind(0, rt, token.clone(), "id".into(), Limits::default()).unwrap();
+    let pairing = Arc::new(Pairing::new(token.clone()));
+    let server = Server::bind(0, rt, Arc::clone(&pairing), "id".into(), Limits::default()).unwrap();
     let port = server.port();
     let stop = Arc::new(AtomicBool::new(false));
     let flag = Arc::clone(&stop);
@@ -139,6 +142,7 @@ fn start() -> TestServer {
     TestServer {
         port,
         token,
+        pairing,
         stop,
         _repo: repo,
     }
@@ -191,6 +195,58 @@ fn index_headers_and_no_token_in_the_page() {
         .status,
         200
     );
+}
+
+/// A one-time code buys the token exactly once; every refusal says why, and none needs the token.
+#[test]
+fn a_one_time_code_pairs_one_tab() {
+    let s = start();
+    let p = s.port;
+    let origin = format!("http://127.0.0.1:{p}");
+    let pair = |code: &Value, headers: &[(&str, &str)]| {
+        let r = post(p, "/api/pair", &json!({ "code": code }), headers);
+        (r.status, r.json())
+    };
+    let code = s.pairing.mint().unwrap();
+    // Cross-site pages can't redeem one (they could steal the token with it).
+    for bad in [
+        vec![("Origin", "http://evil.test")],
+        vec![("Sec-Fetch-Site", "cross-site")],
+        vec![("Host", "evil.test")],
+    ] {
+        assert_eq!(pair(&json!(code), &bad).0, 403);
+    }
+    assert_eq!(
+        pair(&json!(code), &[("Origin", &origin)]),
+        (200, json!({"token": s.token}))
+    );
+    let (status, body) = pair(&json!(code), &[("Origin", &origin)]);
+    assert_eq!(status, 409);
+    assert!(
+        body["error"].as_str().unwrap().contains("already used"),
+        "{body}"
+    );
+    let (status, body) = pair(&json!("never-issued"), &[]);
+    assert_eq!(status, 401);
+    assert!(
+        body["error"].as_str().unwrap().contains("spine link"),
+        "{body}"
+    );
+    for junk in [json!(""), json!(7), Value::Null] {
+        assert_eq!(pair(&junk, &[]).0, 400, "{junk}");
+    }
+    // The code is not a token, and redeeming doesn't make it one.
+    let r = request(
+        p,
+        "GET",
+        "/api/bootstrap",
+        &[("X-Spine-Token", &code)],
+        None,
+    );
+    assert_eq!(r.status, 401);
+    // A second code pairs a second tab with the same token.
+    let again = s.pairing.mint().unwrap();
+    assert_eq!(pair(&json!(again), &[]), (200, json!({"token": s.token})));
 }
 
 #[test]
@@ -542,29 +598,68 @@ fn serve_end_to_end() {
     }
     let info: Value = serde_json::from_str(&first).unwrap();
     let port = info["port"].as_u64().unwrap() as u16;
-    // The link carries the session key in its fragment; base_url and server.json don't.
+    // The link carries a one-time code in its fragment; base_url and server.json carry nothing.
     let base = format!("http://127.0.0.1:{port}");
     assert_eq!(info["base_url"], base);
-    let link = info["url"].as_str().unwrap();
-    let token = link
-        .strip_prefix(&format!("{base}/#t="))
-        .unwrap_or_else(|| panic!("url is not a fragment link: {link}"))
-        .to_string();
+    assert!(info["link"].as_str().unwrap().contains("spine link"));
+    let code_of = |link: &str| {
+        let code = link
+            .strip_prefix(&format!("{base}/#c="))
+            .unwrap_or_else(|| panic!("url is not a one-time link: {link}"))
+            .to_string();
+        assert_eq!(code.len(), 43);
+        assert!(
+            code.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        );
+        code
+    };
+    let code = code_of(info["url"].as_str().unwrap());
+    let origin = format!("http://127.0.0.1:{port}");
+    let paired = post(
+        port,
+        "/api/pair",
+        &json!({ "code": code }),
+        &[("Origin", &origin)],
+    );
+    assert_eq!(paired.status, 200);
+    let token = paired.json()["token"].as_str().unwrap().to_string();
     assert_eq!(token.len(), 43);
-    assert!(
-        token
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    assert_ne!(token, code);
+    // The printed link is spent: a copy in a log or a process list is worth nothing now.
+    assert_eq!(
+        post(port, "/api/pair", &json!({ "code": code }), &[]).status,
+        409
+    );
+    // `spine link` mints another over the runtime directory's socket (0600, in a 0700 dir).
+    use std::os::unix::fs::{FileTypeExt, PermissionsExt};
+    let paths = repo.paths();
+    let sock = std::fs::symlink_metadata(&paths.link_sock).unwrap();
+    assert!(sock.file_type().is_socket());
+    assert_eq!(sock.permissions().mode() & 0o777, 0o600);
+    let linked = spine(&["link", "--root", &root], None);
+    assert_eq!(
+        linked.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&linked.stderr)
+    );
+    let linked = stdout_json(&linked);
+    assert!(!linked.to_string().contains(&token));
+    let second = code_of(linked["url"].as_str().unwrap());
+    assert_ne!(second, code);
+    let paired = post(port, "/api/pair", &json!({ "code": second }), &[]);
+    assert_eq!(
+        (paired.status, paired.json()["token"].as_str()),
+        (200, Some(token.as_str()))
     );
     assert_eq!(info["rex_configured"], false);
     assert_eq!(info["name"], Value::Null);
-    let paths = repo.paths();
     let on_disk: Value = serde_json::from_str(&read(&paths.server_json)).unwrap();
     assert_eq!(on_disk["pid"], info["pid"]);
     assert_eq!(on_disk["url"], base);
     assert!(on_disk.get("token").is_none() && !read(&paths.server_json).contains("token"));
     assert_no_file_contains(&repo.root, &token);
-    use std::os::unix::fs::PermissionsExt;
     assert_eq!(
         std::fs::metadata(&paths.server_json)
             .unwrap()
@@ -587,7 +682,7 @@ fn serve_end_to_end() {
         st["server"]["link"]
             .as_str()
             .unwrap()
-            .contains("spine serve")
+            .contains("spine link")
     );
     assert!(!st.to_string().contains(&token));
 
@@ -662,7 +757,11 @@ fn serve_end_to_end() {
         "{rest:?}"
     );
     assert!(!paths.server_json.exists());
+    assert!(!paths.link_sock.exists(), "link.sock outlived the server");
     assert_no_file_contains(&repo.root, &token);
+    let linked = spine(&["link", "--root", &root], None);
+    assert_eq!(linked.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&linked.stderr).contains("no /spine server is running"));
     let stopped = spine(&["stop", "--root", &root], None);
     assert_eq!(
         stdout_json(&stopped),
@@ -746,4 +845,39 @@ fn malformed_requests_get_the_reference_error_pages() {
             .as_slice(),
     );
     assert_eq!(r, "");
+}
+
+/// `link.sock` lives in the runtime directory however deep the repository is: it is bound and
+/// reached relative to that directory, so `sun_path`'s ~104-byte limit doesn't apply.
+#[test]
+fn spine_link_works_in_a_deeply_nested_repository() {
+    let repo = TempRepo::new();
+    let deep = repo.root.join("a".repeat(60)).join("b".repeat(60));
+    std::fs::create_dir_all(deep.join(".git")).unwrap();
+    let root = deep.to_string_lossy().into_owned();
+    let paths = spine_spec::paths::Paths::new(&deep, None).unwrap();
+    assert!(paths.link_sock.as_os_str().len() > 110, "not deep enough");
+    let mut child = std::process::Command::new(bin())
+        .args(["serve", "--root", &root, "--status", "off"])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut stdout = BufReader::new(child.stdout.take().unwrap());
+    let mut first = String::new();
+    while !first.ends_with("}\n") {
+        assert_ne!(stdout.read_line(&mut first).unwrap(), 0, "serve exited");
+    }
+    let linked = spine(&["link", "--root", &root], None);
+    let ok = linked.status.code() == Some(0);
+    let _ = spine(&["stop", "--root", &root], None);
+    child.wait().unwrap();
+    assert!(ok, "{}", String::from_utf8_lossy(&linked.stderr));
+    assert!(
+        stdout_json(&linked)["url"]
+            .as_str()
+            .unwrap()
+            .contains("/#c=")
+    );
+    assert!(!paths.link_sock.exists());
 }

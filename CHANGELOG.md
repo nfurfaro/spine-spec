@@ -22,9 +22,22 @@ that stops an existing log from replaying is a breaking change.
   against the model and code evidence levels it has reached), and a light/dark toggle.
 - The `/spine` agent skill under `skills/spine/`, packaged as a Claude Code plugin
   with a marketplace manifest.
+- `spine link`: prints a new one-time link to the running server's UI (see Security).
 - Dual licensing under MIT OR Apache-2.0.
 - CI on Linux and macOS: formatting, clippy, and the Rust tests (including both frozen
   corpora).
+
+### Security
+
+- The session token is never printed. `serve` prints, and `--open` passes to the
+  browser launcher, a one-time link (`#c=<code>`) that the page trades once at
+  `POST /api/pair` for the token. A code is spent on first use and expires unopened after
+  10 minutes, so the link left in the launcher's command line (visible to other accounts
+  through `ps`) or in a log an agent harness saved no longer grants access once opened. A
+  second use is refused with a warning in the page and on `serve`'s stderr. `spine link`
+  mints another link over a Unix socket in the owner-only runtime directory. The `#t=<token>`
+  links of earlier builds are gone; `status`, `pane` and the "already running" error point
+  at `spine link`.
 
 ### Changed (behaviour; parity corpus v4, CLI fixture v3)
 
