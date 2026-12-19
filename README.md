@@ -33,7 +33,7 @@ A spec is settled when you would be happy with **any** program that satisfies it
 
 Inside a repository the session runs in a live browser UI served on localhost: the boundary, the property ranking and every earlier ruling stay on screen while you rule, and you can challenge an item or propose a change to the draft at any time. Outside a repository the agent asks the same questions through its harness's multiple-choice prompt.
 
-For a complete small session, with a conflict between two rulings and how it was resolved, see the worked example in [`examples/notes-sync/`](examples/notes-sync/). The full method is in [`skills/spine/SKILL.md`](skills/spine/SKILL.md), and there is an illustrated walkthrough in [`skills/spine/references/how-it-works.html`](skills/spine/references/how-it-works.html).
+For a complete small session, with a conflict between two rulings and how it was resolved, see the worked example in [`examples/notes-sync/`](examples/notes-sync/). The full method is in [`guide/spine.md`](guide/spine.md) (the text `spine skill show` prints), and there is an illustrated walkthrough in [`guide/references/how-it-works.html`](guide/references/how-it-works.html).
 
 ## Install
 
@@ -54,10 +54,15 @@ cargo build --release
 Check that the agent will find it:
 
 ```sh
-spine api list
+spine --version
+spine skill list
 ```
 
-The optional later phases need their own tools, which spine never installs for you: [Quint](https://quint-lang.org) (and a JDK 17+ for `quint verify`) for Phase 5, and [Verus](https://github.com/verus-lang/verus) for Phase 6. [`skills/spine/references/veil/Dockerfile`](skills/spine/references/veil/Dockerfile) builds a container with Quint and Veil.
+### One artifact carries the instructions
+
+The agent's instructions (the method and its command reference) are embedded in the `spine` binary and printed by `spine skill show`. The skill your harness installs is a stub that says to run that command. So the instructions an agent follows always match the binary that executes them: updating the plugin without rebuilding the binary, or the reverse, cannot leave the two out of step. To update spine, rebuild the binary.
+
+The optional later phases need their own tools, which spine never installs for you: [Quint](https://quint-lang.org) (and a JDK 17+ for `quint verify`) for Phase 5, and [Verus](https://github.com/verus-lang/verus) for Phase 6. [`guide/references/veil/Dockerfile`](guide/references/veil/Dockerfile) builds a container with Quint and Veil.
 
 ## Quick start
 
@@ -78,16 +83,37 @@ Then, in the repository you want to specify:
 
 Plugin skills are namespaced by plugin, hence `/spine:spine`. If you would rather type `/spine`, copy or symlink [`skills/spine/`](skills/spine/) to `~/.claude/skills/spine/` (all projects) or `.claude/skills/spine/` (one project) instead of installing the plugin.
 
-The plugin ships only the skill. The `spine` binary must be built and on your `PATH` as described under [Install](#install).
+The plugin ships only a stub skill that runs `spine skill show`. The `spine` binary must be built and on your `PATH` as described under [Install](#install); without it the skill stops and says so.
 
 ### Other agent harnesses
 
-The skill is a plain [`SKILL.md`](skills/spine/SKILL.md) with reference files beside it. If your harness supports skills in this format, copy `skills/spine/` into its skills directory. Otherwise, point the agent at `skills/spine/SKILL.md` and ask it to follow it. The agent needs:
+Any agent with a shell can run a session. Pick whichever your harness supports:
+
+- **Skills in the `SKILL.md` format:** copy [`skills/spine/`](skills/spine/) (one small file) into the harness's skills directory.
+- **An instructions file** (`AGENTS.md` or similar): add one line, for example: *"To elicit or evolve a specification, run `spine skill show` and follow what it prints."*
+- **Neither:** ask the agent to run `spine skill show` and follow it.
+
+The agent needs:
 
 - a shell, to run `spine` (every change is a JSON command: `spine do --root <repo> --json '<command>'`; `spine api describe <type>` prints any command's fields and a working example);
 - a way to run a command in the background and be woken when it exits (`spine wait`), so it notices your rulings in the browser.
 
-The command reference is [`skills/spine/references/ui-workflow.md`](skills/spine/references/ui-workflow.md).
+The command reference is `spine skill show references/ui-workflow.md` ([`guide/references/ui-workflow.md`](guide/references/ui-workflow.md)).
+
+#### omp
+
+Tested with omp 18.21.0 in print mode. omp reads skills from `~/.agents/skills/`:
+
+```sh
+mkdir -p ~/.agents/skills
+ln -s "$PWD/skills/spine" ~/.agents/skills/spine    # from your spine-spec checkout; or copy the folder
+```
+
+Then, in the repository you want to specify, ask for the skill by name ("use the spine skill to ..."). omp finds it from its description, runs `spine skill show`, and wakes on your rulings through a background `spine wait`. In print mode pass `--wait-async`, so the run stays alive for those wake-ups:
+
+```sh
+omp -p --wait-async "Use the spine skill: a seat reservation core for a small venue box office"
+```
 
 ### Rex (optional)
 
@@ -117,7 +143,8 @@ The ledger shows one ceiling per axis: the weakest active label.
 |---|---|
 | `crates/` | The Rust implementation: `spine-core` (pure transition function), `spine-wire` (parsing, log encoding, rendering), `spine` (the CLI and server; crate `spine-spec`) |
 | `ui/` | The browser UI, embedded in the binary |
-| `skills/spine/` | The agent skill and its references |
+| `guide/` | The agent guide and its references, embedded in the binary (`spine skill show`) |
+| `skills/spine/` | The skill a harness installs: a stub that runs `spine skill show` |
 | `examples/notes-sync/` | A worked example: a recorded session and the ledger it produced |
 | `scripts/demo/` | Records the worked example and `docs/demo.gif` from a real session (Node, headless Chromium) |
 | `.claude-plugin/` | Claude Code plugin and marketplace manifests |

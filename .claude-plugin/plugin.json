@@ -2,7 +2,7 @@
   "name": "spine",
   "displayName": "spine",
   "version": "0.1.0",
-  "description": "Grow a specification by ruling on concrete what-if scenarios an agent proposes. Ships the /spine skill; the spine CLI is built separately with cargo.",
+  "description": "Grow a specification by ruling on concrete what-if scenarios an agent proposes. Ships a stub /spine skill that runs `spine skill show`; the spine CLI, which carries the instructions, is built separately with cargo.",
   "author": {
     "name": "Nick Furfaro"
   },

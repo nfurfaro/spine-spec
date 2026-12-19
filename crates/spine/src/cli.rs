@@ -88,7 +88,7 @@ struct Sub {
     opts: &'static [Opt],
 }
 
-const SUBS: [Sub; 10] = [
+const SUBS: [Sub; 11] = [
     Sub {
         name: "serve",
         help: "run the localhost UI",
@@ -185,7 +185,40 @@ const SUBS: [Sub; 10] = [
         help: "describe the commands `do` accepts: `api list`, `api describe <type>`",
         opts: &[],
     },
+    Sub {
+        name: "skill",
+        help: "print the agent guide this binary ships: `skill show [file]`, `skill list`",
+        opts: &[],
+    },
 ];
+
+/// Subcommands that take `{action} [operand]` positionals instead of options:
+/// `(name, actions, operand name, operand help)`.
+const POSITIONAL_SUBS: [(&str, &[&str], &str, &str); 2] = [
+    (
+        "api",
+        &["list", "describe"],
+        "type",
+        "command type, for describe",
+    ),
+    (
+        "skill",
+        &["show", "list"],
+        "file",
+        "guide file, for show (default: the main guide)",
+    ),
+];
+
+fn positional_sub(
+    name: &str,
+) -> Option<&'static (
+    &'static str,
+    &'static [&'static str],
+    &'static str,
+    &'static str,
+)> {
+    POSITIONAL_SUBS.iter().find(|p| p.0 == name)
+}
 
 /// Parsed arguments of one subcommand.
 #[derive(Debug, Default)]
@@ -243,10 +276,17 @@ fn metavar(o: &Opt) -> String {
 fn usage(sub: Option<&Sub>) -> String {
     match sub {
         None => format!(
-            "usage: spine [-h] {{{}}} ...",
+            "usage: spine [-h] [--version] {{{}}} ...",
             SUBS.iter().map(|s| s.name).collect::<Vec<_>>().join(",")
         ),
-        Some(s) if s.name == "api" => "usage: spine api [-h] {list,describe} [type]".to_string(),
+        Some(s) if positional_sub(s.name).is_some() => {
+            let (actions, operand) = positional_sub(s.name).map_or((&[][..], ""), |p| (p.1, p.2));
+            format!(
+                "usage: spine {} [-h] {{{}}} [{operand}]",
+                s.name,
+                actions.join(",")
+            )
+        }
         Some(s) => {
             let mut parts = vec!["[-h]".to_string()];
             for o in s.opts {
@@ -279,12 +319,19 @@ fn help(sub: Option<&Sub>) -> String {
                 out.push_str(&format!("    {:<20}{}\n", s.name, s.help));
             }
         }
-        Some(s) if s.name == "api" => {
-            out.push_str("\npositional arguments:\n  {list,describe}\n  type             command type, for describe\n");
+        Some(s) => {
+            if let Some((_, actions, operand, operand_help)) = positional_sub(s.name) {
+                out.push_str(&format!(
+                    "\npositional arguments:\n  {{{}}}\n  {operand:<17}{operand_help}\n",
+                    actions.join(",")
+                ));
+            }
         }
-        Some(_) => {}
     }
     out.push_str("\noptions:\n  -h, --help            show this help message and exit\n");
+    if sub.is_none() {
+        out.push_str("  --version             show the version and exit\n");
+    }
     if let Some(s) = sub {
         for o in s.opts {
             let shown = match o.kind {
@@ -330,6 +377,9 @@ fn parse_args(argv: &[String]) -> std::result::Result<Args, ArgError> {
                 ));
             }
             Some(a) if a == "-h" || a == "--help" => return Err(ArgError::Help(help(None))),
+            Some(a) if a == "--version" => {
+                return Err(ArgError::Help(format!("spine {}\n", crate::VERSION)));
+            }
             Some(a) if looks_like_option(a) => {
                 return Err(top_err(format!("unrecognized arguments: {a}")));
             }
@@ -467,7 +517,7 @@ fn parse_args(argv: &[String]) -> std::result::Result<Args, ArgError> {
             }
         }
     }
-    if sub.name == "api" {
+    if let Some((_, actions, _, _)) = positional_sub(sub.name) {
         let mut pos = args.positionals.clone().into_iter();
         match pos.next() {
             None => {
@@ -475,11 +525,12 @@ fn parse_args(argv: &[String]) -> std::result::Result<Args, ArgError> {
                     "the following arguments are required: action".to_string()
                 ));
             }
-            Some(a) if a == "list" || a == "describe" => {}
+            Some(a) if actions.contains(&a.as_str()) => {}
             Some(a) => {
                 return Err(err(format!(
-                    "argument action: invalid choice: {} (choose from list, describe)",
-                    repr_str(&a)
+                    "argument action: invalid choice: {} (choose from {})",
+                    repr_str(&a),
+                    actions.join(", ")
                 )));
             }
         }
@@ -611,6 +662,7 @@ fn run_command(args: &Args, ctx: &Ctx) -> Result<i32> {
         "stop" => cmd_stop(args),
         "link" => cmd_link(args),
         "api" => cmd_api(args),
+        "skill" => cmd_skill(args),
         other => Err(Error::invariant(format!("unknown subcommand {other}"))),
     }
 }
@@ -1377,6 +1429,45 @@ fn cmd_api(args: &Args) -> Result<i32> {
     Ok(EXIT_OK)
 }
 
+/// `skill list`: the embedded guide files as JSON. `skill show [file]`: one file's text, as is
+/// (the one command whose success output is not JSON, so it can be read or redirected directly).
+fn cmd_skill(args: &Args) -> Result<i32> {
+    let mut pos = args.positionals.iter();
+    let action = pos.next().map(String::as_str).unwrap_or("");
+    let file = pos.next().map(String::as_str).filter(|f| !f.is_empty());
+    if action == "list" {
+        if file.is_some() {
+            return Err(Error::invalid(
+                "`skill list` takes no file; use `skill show <file>`",
+            ));
+        }
+        let files: Vec<Value> = crate::guide::FILES
+            .iter()
+            .map(|f| json!({"path": f.path, "summary": f.summary, "bytes": f.text.len()}))
+            .collect();
+        emit(&json!({
+            "version": crate::VERSION,
+            "main": crate::guide::MAIN,
+            "show": "spine skill show <path>",
+            "files": files,
+        }))?;
+        return Ok(EXIT_OK);
+    }
+    let path = file.unwrap_or(crate::guide::MAIN);
+    let Some(found) = crate::guide::find(path) else {
+        return Err(Error::invalid(format!(
+            "unknown guide file {}; `skill list` shows them",
+            repr_str(path)
+        )));
+    };
+    let mut stdout = io::stdout().lock();
+    stdout
+        .write_all(found.text.as_bytes())
+        .and_then(|()| stdout.flush())
+        .map_err(|e| Error::io(&e))?;
+    Ok(EXIT_OK)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1438,6 +1529,23 @@ mod tests {
             "the following arguments are required: cmd"
         );
         assert_eq!(p(&["do", "-h"]).unwrap_err(), "help");
+        assert_eq!(p(&["--version"]).unwrap_err(), "help");
+        assert_eq!(
+            p(&["skill"]).unwrap_err(),
+            "the following arguments are required: action"
+        );
+        assert_eq!(
+            p(&["skill", "describe"]).unwrap_err(),
+            "argument action: invalid choice: 'describe' (choose from show, list)"
+        );
+        assert_eq!(
+            p(&["skill", "show", "a", "b"]).unwrap_err(),
+            "unrecognized arguments: b"
+        );
+        assert_eq!(
+            usage(SUBS.iter().find(|s| s.name == "api")),
+            "usage: spine api [-h] {list,describe} [type]"
+        );
         // Negative numbers are ASCII digits only (Python's `\d` took any Unicode digit).
         assert!(negative_number("-3") && negative_number("-.5") && negative_number("-1.25"));
         for s in ["-\u{663}", "-\u{ff14}", "-\u{b2}", "-", "-.", "-1.", "-3\n"] {

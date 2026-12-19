@@ -34,6 +34,7 @@ pub mod cli;
 pub mod clock;
 pub mod error;
 pub mod fsx;
+pub mod guide;
 mod http;
 pub mod linksock;
 pub mod notes;
@@ -51,6 +52,9 @@ pub mod store;
 /// The browser UI, served as-is. It holds no token: the page trades the one-time code in the URL
 /// fragment (`#c=...`) of a link `serve` or `link` printed for the session key ([`pair`]).
 pub const UI_HTML: &str = include_str!("../../../ui/spine_ui.html");
+
+/// The version `spine --version` and `skill list` report (the workspace version).
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Largest POST body accepted.
 pub const MAX_BODY: usize = 256 * 1024;
