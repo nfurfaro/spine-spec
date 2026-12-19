@@ -10,6 +10,40 @@ spine is an agent skill plus a small CLI and browser UI. An AI coding agent prop
 
 *A real session, recorded headlessly: the worked example in [`examples/notes-sync/`](examples/notes-sync/), whose ledger is [here](examples/notes-sync/docs/spec/ledger.md).*
 
+## Quickstart
+
+You need macOS or Linux, Rust 1.85 or later ([rustup](https://rustup.rs)), and an AI coding agent that can run shell commands. Claude Code is shown; [other agents](#set-up-your-agent) work too.
+
+1. **Install the CLI** (about a minute to build):
+
+   ```sh
+   cargo install --git https://github.com/nfurfaro/spine-spec spine-spec --locked
+   spine --version
+   ```
+
+2. **Give your agent the skill.** In Claude Code:
+
+   ```text
+   /plugin marketplace add nfurfaro/spine-spec
+   /plugin install spine@spine-spec
+   ```
+
+3. **Start a session** in the repository you want to specify, with one line about what it is:
+
+   ```text
+   /spine:spine a sync engine for an offline-first notes app
+   ```
+
+4. **Rule on scenarios** in the browser tab that opens: adjust the first draft, then answer **Never**, **Fine** or **It depends** to each short story the agent shows you.
+
+5. **Commit the result** once the agent has persisted it: `docs/spec/ledger.md` and `docs/spec/ledger.events.jsonl`.
+
+To look around before involving an agent, serve the finished worked example from a checkout of this repository:
+
+```sh
+spine serve --root examples/notes-sync --open     # stop it with: spine stop --root examples/notes-sync
+```
+
 ## Why
 
 People are bad at writing universal rules from a blank page and good at judging a concrete case. Ask someone "what are the invariants of your sync engine?" and you get silence or platitudes. Show them "your phone and your laptop both edit the same note offline, and the laptop's clock is two hours fast; when they reconnect, the laptop's edit wins" and they will tell you at once whether that is acceptable.
@@ -33,16 +67,30 @@ A spec is settled when you would be happy with **any** program that satisfies it
 
 Inside a repository the session runs in a live browser UI served on localhost: the boundary, the property ranking and every earlier ruling stay on screen while you rule, and you can challenge an item or propose a change to the draft at any time. Outside a repository the agent asks the same questions through its harness's multiple-choice prompt.
 
+### What it looks like
+
+![A scenario card: a four-step story, what you probably expect beside what the current rules say, and Never / Fine / It depends options](docs/screenshots/scenario.png)
+
+*A scenario. The story is two to four plain steps; the two boxes contrast what you probably expect with what the current draft allows.*
+
+![A scenario that touches an earlier ruling, which is listed above the options](docs/screenshots/conflict.png)
+
+*A ruling that would contradict an earlier one is surfaced with the item it touches, never silently overwritten.*
+
+![The ledger in dark mode: constraints, each with its witness story, the scenario it came from, and its evidence labels](docs/screenshots/ledger-dark.png)
+
+*The ledger. Each constraint keeps its witness, the scenario it came from, and an honest evidence label.*
+
 For a complete small session, with a conflict between two rulings and how it was resolved, see the worked example in [`examples/notes-sync/`](examples/notes-sync/). The full method is in [`guide/spine.md`](guide/spine.md) (the text `spine skill show` prints), and there is an illustrated walkthrough in [`guide/references/how-it-works.html`](guide/references/how-it-works.html).
 
 ## Install
 
-spine runs on **macOS and Linux**. There are no prebuilt binaries yet: build it from source with Rust **1.85 or later** ([rustup](https://rustup.rs)).
+spine runs on **macOS and Linux**. There are no prebuilt binaries yet: build it from source with Rust **1.85 or later** ([rustup](https://rustup.rs)). Either straight from the repository, as in the [Quickstart](#quickstart), or from a checkout:
 
 ```sh
 git clone https://github.com/nfurfaro/spine-spec
 cd spine-spec
-cargo install --path crates/spine     # installs `spine` into ~/.cargo/bin
+cargo install --path crates/spine --locked     # installs `spine` into ~/.cargo/bin
 ```
 
 Or build without installing and put `target/release/spine` on your `PATH` yourself:
@@ -64,7 +112,7 @@ The agent's instructions (the method and its command reference) are embedded in 
 
 The optional later phases need their own tools, which spine never installs for you: [Quint](https://quint-lang.org) (and a JDK 17+ for `quint verify`) for Phase 5, and [Verus](https://github.com/verus-lang/verus) for Phase 6. [`guide/references/veil/Dockerfile`](guide/references/veil/Dockerfile) builds a container with Quint and Veil.
 
-## Quick start
+## Set up your agent
 
 ### Claude Code
 
@@ -136,6 +184,27 @@ Strong code evidence never stands in for a model, and the reverse. The core enfo
 - Rewording a property resets both axes.
 
 The ledger shows one ceiling per axis: the weakest active label.
+
+## Developing spine
+
+Working on spine itself, from a checkout:
+
+```sh
+cargo test --workspace                                      # includes both frozen corpora
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings       # CI runs these three on Linux and macOS
+cargo run -p spine-spec -- serve --root examples/notes-sync --open   # try the UI on the worked example
+```
+
+Things that are not obvious from the layout:
+
+- **The UI and the agent guide are compiled into the binary.** After editing `ui/spine_ui.html` or anything under `guide/`, rebuild and restart the server (`spine stop`, then `serve` again) to see the change. A running server keeps serving what it was built with.
+- **Agent instructions live in `guide/`, not in `skills/spine/SKILL.md`.** The skill is a stub and a test keeps it one. A new file under `guide/` must also be listed in `crates/spine/src/guide.rs`, or a test fails.
+- **Behaviour is pinned by frozen corpora.** A test that fails against `parity.jsonl.gz` or `cli_golden.jsonl.gz` means the change altered recorded behaviour; [DESIGN.md](DESIGN.md) says how to make such a change deliberately. The event log format is the public contract.
+- **The workspace version and `.claude-plugin/plugin.json` move together** (a test checks it). Claude Code only offers a plugin update when that version changes.
+- **The README's GIF and screenshots are recorded, not drawn:** see [`scripts/demo/README.md`](scripts/demo/README.md).
+
+[DESIGN.md](DESIGN.md) covers the crate boundaries and the rules each crate follows.
 
 ## Repository layout
 
