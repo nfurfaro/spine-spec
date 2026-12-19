@@ -1,6 +1,6 @@
 # spine
 
-**Grow a specification by ruling on concrete scenarios.**
+**Grow a specification by ruling on concrete scenarios a lawful-evil AI agent proposes.**
 
 spine is an agent skill plus a small CLI and browser UI. An AI coding agent proposes short, concrete "what if" scenarios against a draft spec; you rule on each one (**Never**, **Fine**, or **It depends**); every ruling becomes a constraint, a freedom, or a missing concept in an append-only log. Scenario by scenario, the spec crystallizes.
 
