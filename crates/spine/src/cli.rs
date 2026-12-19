@@ -615,20 +615,31 @@ fn key<'a>(m: &'a Map<String, Value>, k: &str) -> Result<&'a Value> {
 
 fn already_running(paths: &Paths, running: &Map<String, Value>) -> Result<Error> {
     Ok(Error::rejected(format!(
-        "a /spine server for {} is already running at {} (pid {}); `spine link` prints a \
-         one-time link to it",
+        "a /spine server for {} is already running at {} (pid {}); `{}` prints a one-time link \
+         to it",
         paths.ledger_name(),
         str_of(Some(key(running, "url")?)),
-        str_of(Some(key(running, "pid")?))
+        str_of(Some(key(running, "pid")?)),
+        paths.command("link")
     )))
 }
 
 /// What `status` says about a running server's URL, which carries no key.
-const LINK_NOTE: &str = "url has no session key: run `spine link` for a one-time link to open";
+fn link_note(paths: &Paths) -> String {
+    format!(
+        "url has no session key: run `{}` for a one-time link to open",
+        paths.command("link")
+    )
+}
 
 /// What `serve` and `link` say about the link they print.
-const ONE_TIME_NOTE: &str = "url is a one-time link: it opens one browser tab, and expires if not \
-     opened within 10 minutes. For another, run `spine link`.";
+fn one_time_note(paths: &Paths) -> String {
+    format!(
+        "url is a one-time link: it opens one browser tab, and expires if not opened within 10 \
+         minutes. For another, run `{}`.",
+        paths.command("link")
+    )
+}
 
 fn open_browser(url: &str) -> Result<()> {
     let opener = if cfg!(target_os = "macos") {
@@ -816,7 +827,7 @@ fn cmd_serve(args: &Args, ctx: &Ctx) -> Result<i32> {
         // neither.
         let first = one_time_link(&url, &pairing.mint()?);
         shown.insert("url".into(), Value::from(first.clone()));
-        shown.insert("link".into(), Value::from(ONE_TIME_NOTE));
+        shown.insert("link".into(), Value::from(one_time_note(&paths)));
         shown.insert("base_url".into(), Value::from(url.clone()));
         shown.insert(
             "log".into(),
@@ -843,11 +854,13 @@ fn cmd_serve(args: &Args, ctx: &Ctx) -> Result<i32> {
             }
         })?;
         let (minter, link_stop, base) = (Arc::clone(&pairing), Arc::clone(&stop), url.clone());
+        let link_cmd = paths.command("link");
         spawn_thread("spine-link", move || {
             if let Err(e) = linksock::serve(&link_listener, &minter, &base, &link_stop) {
                 // `spine link` stops working; the server and its open tabs carry on.
                 report(&format!(
-                    "[spine] the link socket failed, so `spine link` won't work until a restart: {}\n",
+                    "[spine] the link socket failed, so `{}` won't work until a restart: {}\n",
+                    link_cmd,
                     crate::error::py_os_error(&e).1
                 ));
             }
@@ -875,16 +888,16 @@ fn cmd_link(args: &Args) -> Result<i32> {
     let paths = paths_of(args)?;
     if server_info(&paths)?.is_none() {
         return Err(Error::rejected(format!(
-            "no /spine server is running for {}; start one with `spine serve {}`",
+            "no /spine server is running for {}; start one with `{}`",
             paths.ledger_name(),
-            paths.cli_args()
+            paths.command("serve")
         )));
     }
     let link = linksock::request(&paths)?;
     if args.has("--open") {
         open_browser(&link)?;
     }
-    emit(&json!({"ok": true, "url": link, "link": ONE_TIME_NOTE}))?;
+    emit(&json!({"ok": true, "url": link, "link": one_time_note(&paths)}))?;
     Ok(EXIT_OK)
 }
 
@@ -929,11 +942,12 @@ fn cmd_pane(args: &Args) -> Result<i32> {
     };
     let (session, block) = (env("REX_SESSION"), env("REX_BLOCK"));
     if session.is_empty() || block.is_empty() {
-        return Err(Error::invalid(
+        return Err(Error::invalid(format!(
             "`pane` needs Rex ($REX_SESSION and $REX_BLOCK are unset). Elsewhere, run \
-             `spine serve --status on` in a terminal of your own: any terminal that \
-             supports OSC 7501 shows its status, and the rest ignore it.",
-        ));
+             `{} --status on` in a terminal of your own: any terminal that supports OSC 7501 \
+             shows its status, and the rest ignore it.",
+            paths.command("serve")
+        )));
     }
     if let Some(running) = server_info(&paths)? {
         return Err(already_running(&paths, &running)?);
@@ -984,11 +998,17 @@ fn cmd_pane(args: &Args) -> Result<i32> {
     out.insert(
         "link".into(),
         Value::from(if args.has("--open") {
-            "a one-time link was printed in the spine pane and opened in the browser; `url` has no \
-             key. For another tab, run `spine link`."
+            format!(
+                "a one-time link was printed in the spine pane and opened in the browser; `url` \
+                 has no key. For another tab, run `{}`.",
+                paths.command("link")
+            )
         } else {
-            "`url` has no key: run `spine link` for a one-time link to open (the spine pane also \
-             printed one)"
+            format!(
+                "`url` has no key: run `{}` for a one-time link to open (the spine pane also \
+                 printed one)",
+                paths.command("link")
+            )
         }),
     );
     out.insert("pid".into(), key(&info, "pid")?.clone());
@@ -1199,11 +1219,17 @@ fn cmd_wait(args: &Args, ctx: &Ctx) -> Result<i32> {
         let never_came = timeout == 0.0 && start.elapsed() >= NO_SERVER_GRACE;
         if !serving && (saw_server || never_came) {
             let note = if saw_server {
-                "the server stopped while waiting: the session has ended, so do not wait again; \
-                 `spine serve` starts a new one"
+                format!(
+                    "the server stopped while waiting: the session has ended, so do not wait \
+                     again; `{}` starts a new one",
+                    paths.command("serve")
+                )
             } else {
-                "no server is running, so nothing can arrive; start one with `spine serve` \
-                 before waiting"
+                format!(
+                    "no server is running, so nothing can arrive; start one with `{}` before \
+                     waiting",
+                    paths.command("serve")
+                )
             };
             emit(&json!({"stopped": true, "messages": [], "note": note}))?;
             return Ok(EXIT_OK);
@@ -1266,7 +1292,7 @@ fn cmd_status(args: &Args, ctx: &Ctx) -> Result<i32> {
     out.insert(
         "server".into(),
         server_info(&paths)?.map_or(Value::Null, |mut s| {
-            s.insert("link".into(), Value::from(LINK_NOTE));
+            s.insert("link".into(), Value::from(link_note(&paths)));
             Value::Object(s)
         }),
     );

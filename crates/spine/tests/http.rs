@@ -881,3 +881,68 @@ fn spine_link_works_in_a_deeply_nested_repository() {
     );
     assert!(!paths.link_sock.exists());
 }
+
+#[test]
+fn hints_for_a_named_spec_carry_its_name() {
+    let repo = TempRepo::new();
+    let root = repo.root_str();
+    let mut child = std::process::Command::new(bin())
+        .args([
+            "serve", "--root", &root, "--name", "billing", "--status", "off",
+        ])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut stdout = BufReader::new(child.stdout.take().unwrap());
+    let mut first = String::new();
+    while !first.ends_with("}\n") {
+        assert_ne!(stdout.read_line(&mut first).unwrap(), 0, "serve exited");
+    }
+    let served: Value = serde_json::from_str(&first).unwrap();
+    let port = u16::try_from(served["port"].as_u64().unwrap()).unwrap();
+    let named = "`spine link --name billing`";
+    // Checked before stopping, and the failure kept until the server is stopped.
+    let checks = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        assert!(served["link"].as_str().unwrap().contains(named), "{served}");
+        let linked = stdout_json(&spine(
+            &["link", "--root", &root, "--name", "billing"],
+            None,
+        ));
+        assert!(linked["link"].as_str().unwrap().contains(named), "{linked}");
+        let status = stdout_json(&spine(
+            &["status", "--root", &root, "--name", "billing"],
+            None,
+        ));
+        assert!(
+            status["server"]["link"].as_str().unwrap().contains(named),
+            "{status}"
+        );
+        let page = String::from_utf8(request(port, "GET", "/", &[], None).body).unwrap();
+        assert!(page.contains(r#"<meta name="spine-link" content="spine link --name billing">"#));
+        let r = post(port, "/api/pair", &json!({"code": "never-issued"}), &[]);
+        let err: Value = serde_json::from_slice(&r.body).unwrap();
+        assert!(err["error"].as_str().unwrap().contains(named), "{err}");
+    }));
+    let _ = spine(&["stop", "--root", &root, "--name", "billing"], None);
+    child.wait().unwrap();
+    checks.unwrap();
+    let after = spine(&["link", "--root", &root, "--name", "billing"], None);
+    assert_eq!(after.status.code(), Some(1));
+    let err = String::from_utf8_lossy(&after.stdout).into_owned()
+        + &String::from_utf8_lossy(&after.stderr);
+    assert!(err.contains("`spine serve --name billing`"), "{err}");
+}
+
+/// The default spec's page is the shipped page, byte for byte.
+#[test]
+fn the_default_page_is_the_shipped_page() {
+    assert_eq!(
+        spine_spec::server::ui_html("spine link"),
+        spine_spec::UI_HTML
+    );
+    assert!(
+        spine_spec::server::ui_html("spine link --name x")
+            .contains(r#"content="spine link --name x""#)
+    );
+}

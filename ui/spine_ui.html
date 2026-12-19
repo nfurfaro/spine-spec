@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="spine-link" content="spine link">
 <title>Spine</title>
 <style>
 /* Paper. Palette from the approved mockup; light text colours darkened where needed for 4.5:1 on every ground they sit on.
@@ -387,6 +388,8 @@ details.msgs[open] > summary { margin-bottom: 12px; }
 // tab only (sessionStorage, so a reload works). The code leaves the address bar at once, so it never sits in
 // history or shows in a screenshot, and a copy of the link left in a log or a process list is spent.
 let TOKEN = "";
+// How to get a new link for this spec (`spine link --name <spec>` for a named one): the server fills it in.
+const LINK_CMD = document.querySelector('meta[name="spine-link"]').content;
 try { TOKEN = sessionStorage.getItem("spine-token") || ""; } catch (_) {}
 function takeCode() {
   const m = /^#c=([A-Za-z0-9_-]+)$/.exec(location.hash);
@@ -1195,7 +1198,7 @@ function noKey(why) {
   document.querySelectorAll("header .crumb > :not(.word)").forEach(n => n.classList.add("hidden"));
   document.getElementById("session").replaceChildren(el("div", { class: "column" }, el("div", { class: "empty" },
     why ? el("p", { text: why }) : el("p", {}, "Open spine from a link it printed. Each link opens one tab; for a new one, run ",
-      el("code", { text: "spine link" }), "."),
+      el("code", { text: LINK_CMD }), "."),
     el("div", { class: "hint", text: "This page has no key for the server, so it can't show or change anything." }))));
 }
 function start() {

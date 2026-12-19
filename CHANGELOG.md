@@ -115,6 +115,11 @@ bug (details in DESIGN.md, "Shell behaviour that differs from the reference"):
 
 ### Fixed
 
+- For a named spec (`--name`), every hint that tells a person or agent which `spine`
+  command to run now includes `--name <spec>`, so following it reaches that spec, not
+  the default one: the `link` notes from `serve`, `link`, `status` and `pane`, the
+  browser's "No key" panel and link errors, the `already running`, `no server` and
+  socket errors, and `wait`'s stopped notes. Hints for the default spec are unchanged.
 - `serve` survives `accept()` running out of descriptors or memory (backs off and
   retries), serves at most 64 connections at once, and bounds the time to receive a
   request head or body overall (slow-trickle clients).

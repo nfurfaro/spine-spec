@@ -27,6 +27,30 @@ use std::time::Duration;
 /// The page's Content-Security-Policy.
 pub const UI_CSP: &str = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 
+/// The placeholder in the page's `<meta name="spine-link">`, which the page shows wherever it says
+/// how to get a new link.
+pub const UI_LINK_PLACEHOLDER: &str = r#"<meta name="spine-link" content="spine link">"#;
+
+/// The page as served for a spec whose `spine link` command is `link_cmd`: the same bytes as
+/// [`UI_HTML`] for the default spec. A spec name is `[a-z0-9_-]`, so it needs no escaping.
+pub fn ui_html(link_cmd: &str) -> String {
+    assert!(
+        link_cmd
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b" _-".contains(&b)),
+        "link command needs no HTML escaping: {link_cmd:?}"
+    );
+    assert_eq!(
+        UI_HTML.matches(UI_LINK_PLACEHOLDER).count(),
+        1,
+        "one spine-link meta in the page"
+    );
+    UI_HTML.replace(
+        UI_LINK_PLACEHOLDER,
+        &format!(r#"<meta name="spine-link" content="{link_cmd}">"#),
+    )
+}
+
 const SOCKET_TIMEOUT: Duration = Duration::from_secs(30);
 const KEEPALIVE: Duration = Duration::from_secs(15);
 
@@ -68,6 +92,8 @@ struct Handler {
     port: u16,
     runtime: Arc<Runtime>,
     pairing: Arc<Pairing>,
+    /// The page, naming this spec's `spine link` command (see [`ui_html`]).
+    ui: String,
     /// Served unauthenticated at `/server-id` so `spine stop` can tell this server from a
     /// process that reused its pid. Not a secret (it grants nothing); never the token.
     server_id: String,
@@ -150,6 +176,7 @@ impl Server {
             listener,
             handler: Arc::new(Handler {
                 port,
+                ui: ui_html(&runtime.paths.command("link")),
                 runtime,
                 pairing,
                 server_id,
@@ -344,7 +371,7 @@ impl Handler {
             return self.json(conn, 200, &Value::Object(m));
         }
         if is_root {
-            let body = UI_HTML;
+            let body = &self.ui;
             conn.send_head(
                 200,
                 "OK",
@@ -489,6 +516,8 @@ impl Handler {
             return self.error(conn, 400, "code must be a non-empty string");
         };
         let redeemed = self.pairing.redeem(code).map_err(Abort::Uncaught)?;
+        let paths = &self.runtime.paths;
+        let (link, stop) = (paths.command("link"), paths.command("stop"));
         let (status, msg) = match redeemed {
             Redemption::Paired => {
                 let mut m = Map::new();
@@ -497,24 +526,28 @@ impl Handler {
             }
             Redemption::AlreadyUsed => {
                 // Someone opened this link before; if it wasn't this person, the session key is out.
-                report(
-                    "[spine] a one-time link was opened a second time; if you didn't open it twice, stop this server (`spine stop`)\n",
-                );
+                report(&format!(
+                    "[spine] a one-time link was opened a second time; if you didn't open it twice, stop this server (`{stop}`)\n"
+                ));
                 (
                     409,
-                    "this link was already used: each link opens one tab. If you didn't open it before, someone else may have; stop the server (`spine stop`). For another tab, run `spine link`.",
+                    format!(
+                        "this link was already used: each link opens one tab. If you didn't open it before, someone else may have; stop the server (`{stop}`). For another tab, run `{link}`."
+                    ),
                 )
             }
             Redemption::Expired => (
                 410,
-                "this link expired before it was opened; run `spine link` for a new one.",
+                format!("this link expired before it was opened; run `{link}` for a new one."),
             ),
             Redemption::Unknown => (
                 401,
-                "this server didn't issue this link (it may have been restarted); run `spine link` for a new one.",
+                format!(
+                    "this server didn't issue this link (it may have been restarted); run `{link}` for a new one."
+                ),
             ),
         };
-        self.error(conn, status, msg)
+        self.error(conn, status, &msg)
     }
 }
 
