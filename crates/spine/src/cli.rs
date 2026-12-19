@@ -150,7 +150,7 @@ const SUBS: [Sub; 11] = [
     },
     Sub {
         name: "wait",
-        help: "block until the browser sends something, then claim it",
+        help: "block until the browser sends something, then claim it; ends when the server stops",
         opts: &[ROOT, NAME, value("--timeout", "seconds (0 = forever)")],
     },
     Sub {
@@ -1159,6 +1159,10 @@ impl Drop for Beat {
     }
 }
 
+/// How long a `wait` with no `--timeout` keeps going when it has never seen a server: long enough
+/// for a `serve` started just before it to come up.
+const NO_SERVER_GRACE: Duration = Duration::from_secs(10);
+
 fn cmd_wait(args: &Args, ctx: &Ctx) -> Result<i32> {
     let paths = paths_of(args)?;
     paths.ensure_runtime()?;
@@ -1170,6 +1174,7 @@ fn cmd_wait(args: &Args, ctx: &Ctx) -> Result<i32> {
     let interrupted = Arc::new(AtomicBool::new(false));
     signal_hook::flag::register(signal_hook::consts::SIGINT, Arc::clone(&interrupted))
         .map_err(|e| Error::io(&e))?;
+    let mut saw_server = false;
     loop {
         write_nofollow(&beat.0, format!("{{\"pid\": {pid}}}").as_bytes(), 0o666)?;
         let (_, state) = store.load()?;
@@ -1185,6 +1190,23 @@ fn cmd_wait(args: &Args, ctx: &Ctx) -> Result<i32> {
                 emit(&claimed_payload(&state, &out.claimed))?;
                 return Ok(EXIT_OK);
             }
+        }
+        // Only the browser sends messages, and only through the server. Once a server this wait
+        // saw is gone, or none appeared for an unbounded wait, nothing more can arrive (claims
+        // that had already lapsed were taken above): report it instead of waiting forever.
+        let serving = server_info(&paths)?.is_some();
+        saw_server |= serving;
+        let never_came = timeout == 0.0 && start.elapsed() >= NO_SERVER_GRACE;
+        if !serving && (saw_server || never_came) {
+            let note = if saw_server {
+                "the server stopped while waiting: the session has ended, so do not wait again; \
+                 `spine serve` starts a new one"
+            } else {
+                "no server is running, so nothing can arrive; start one with `spine serve` \
+                 before waiting"
+            };
+            emit(&json!({"stopped": true, "messages": [], "note": note}))?;
+            return Ok(EXIT_OK);
         }
         // `if args.timeout`: 0 waits forever (NaN, being truthy, never elapses).
         if timeout != 0.0 && start.elapsed().as_secs_f64() >= timeout {

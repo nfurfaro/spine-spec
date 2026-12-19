@@ -30,6 +30,10 @@ that stops an existing log from replaying is a breaking change.
   `skill show` prints the file as is; it is the one command whose success output is
   not JSON.
 - `spine --version`.
+- `spine wait` no longer outlives the session. When the server it saw stops, or no
+  server appears within 10 seconds of a wait with no `--timeout`, it prints
+  `{"stopped": true, "messages": [], "note": ...}` and exits 0, where it used to wait
+  forever. A bounded wait with no server still times out with exit 4.
 - A worked example (`examples/notes-sync/`): a recorded session and the ledger it
   produced, checked by a test that its log still renders to it; and the README's demo
   GIF, both recorded from a real session by `scripts/demo/record.mjs`.
