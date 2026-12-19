@@ -382,28 +382,31 @@ details.msgs[open] > summary { margin-bottom: 12px; }
 <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
 <script>
 "use strict";
-// The session key arrives once in the URL fragment (#t=...), printed by `spine serve`; the server never puts it
-// in the page. Keep it for this tab only (sessionStorage, so a reload works) and take it out of the address bar
-// at once, so it never sits in history or shows in a screenshot.
-const TOKEN = (() => {
-  let tok = "";
-  const m = /^#t=([A-Za-z0-9_-]+)$/.exec(location.hash);
-  if (m) {
-    tok = m[1];
-    try { sessionStorage.setItem("spine-token", tok); } catch (_) {}
-    history.replaceState(null, "", location.pathname + location.search);
-  }
-  if (!tok) try { tok = sessionStorage.getItem("spine-token") || ""; } catch (_) {}
-  return tok;
-})();
-// Opening the link again in this tab changes only the fragment, so the page doesn't reload: take the key out of
-// the address bar here too, and start over with it if it is a new one (a restarted server).
-addEventListener("hashchange", () => {
-  const m = /^#t=([A-Za-z0-9_-]+)$/.exec(location.hash);
-  if (!m) return;
-  try { sessionStorage.setItem("spine-token", m[1]); } catch (_) {}
+// The session key is never printed and never in the page. A link (from `spine serve` or `spine link`) carries a
+// one-time code in its fragment (#c=...); the page trades it once at /api/pair for the key, which it keeps for this
+// tab only (sessionStorage, so a reload works). The code leaves the address bar at once, so it never sits in
+// history or shows in a screenshot, and a copy of the link left in a log or a process list is spent.
+let TOKEN = "";
+try { TOKEN = sessionStorage.getItem("spine-token") || ""; } catch (_) {}
+function takeCode() {
+  const m = /^#c=([A-Za-z0-9_-]+)$/.exec(location.hash);
+  if (!m) return "";
   history.replaceState(null, "", location.pathname + location.search);
-  if (m[1] !== TOKEN) location.reload();
+  return m[1];
+}
+async function pair(code) {
+  const res = await fetch("/api/pair", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok || typeof body.token !== "string") throw new Error(body.error || "the server refused this link (" + res.status + ")");
+  try { sessionStorage.setItem("spine-token", body.token); } catch (_) {}
+  return body.token;
+}
+// Opening a link in a tab that is already open changes only the fragment, so the page doesn't reload: redeem it
+// here, and start over if it brought a different key (a restarted server). A tab that works stays as it is.
+addEventListener("hashchange", () => {
+  const code = takeCode();
+  if (!code) return;
+  pair(code).then(tok => { if (tok !== TOKEN) location.reload(); }, e => (TOKEN ? toast(e.message) : noKey(e.message)));
 });
 // The parser gives inline <svg> its namespace; borrow it rather than spelling the URI in this file.
 const SVG_NS = document.querySelector("#sideToggle svg").namespaceURI;
@@ -1187,15 +1190,22 @@ function keyRejected(e) {
   try { sessionStorage.removeItem("spine-token"); } catch (_) {}
   return true;
 }
-function noKey() {
+function noKey(why) {
   document.getElementById("agentText").textContent = "No key";
   document.querySelectorAll("header .crumb > :not(.word)").forEach(n => n.classList.add("hidden"));
   document.getElementById("session").replaceChildren(el("div", { class: "column" }, el("div", { class: "empty" },
-    el("p", {}, "Open spine from the link ", el("code", { text: "spine serve" }), " printed (it carries a one-time key)."),
+    why ? el("p", { text: why }) : el("p", {}, "Open spine from a link it printed. Each link opens one tab; for a new one, run ",
+      el("code", { text: "spine link" }), "."),
     el("div", { class: "hint", text: "This page has no key for the server, so it can't show or change anything." }))));
 }
-if (!TOKEN) noKey();
-else bootstrap().then(connect, e => { if (keyRejected(e)) { noKey(); return; } document.getElementById("agentText").textContent = "Server unreachable"; setTimeout(() => bootstrap().then(connect), 2000); });
+function start() {
+  if (!TOKEN) { noKey(); return; }
+  bootstrap().then(connect, e => { if (keyRejected(e)) { noKey(); return; } document.getElementById("agentText").textContent = "Server unreachable"; setTimeout(() => bootstrap().then(connect), 2000); });
+}
+const firstCode = takeCode();
+if (!firstCode) start();
+// A link that fails in a tab that already has a key (a reopened, spent link) leaves the tab working.
+else pair(firstCode).then(tok => { TOKEN = tok; start(); }, e => { if (TOKEN) { toast(e.message); start(); } else noKey(e.message); });
 </script>
 </body>
 </html>

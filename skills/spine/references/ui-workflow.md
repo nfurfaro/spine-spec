@@ -86,12 +86,13 @@ The user's private notes on items stay in `.spine/notes.json` and are never sent
 
 ## Other CLI
 
-- `spine serve --root <repo> [--port N] [--open] [--status auto|on|off]`: prints `{"url": "http://127.0.0.1:PORT/#t=<key>", "base_url": ..., "port": ..., ...}` on stdout, then serves until stopped. Only `url` carries the session key (in the fragment, which the browser never sends to the server; the page then removes it from the address bar). Hand the user that link from stdout; never write it to a file. `server.json` records the key-less `base_url` as `url`.
-- `spine status --root <repo>`: phase, live trace, pending messages, claimed-but-unanswered and lapsed claims, active items, ledger sync state, server (its key-less URL; the key is only in the link `serve` printed).
+- `spine serve --root <repo> [--port N] [--open] [--status auto|on|off]`: prints `{"url": "http://127.0.0.1:PORT/#c=<code>", "link": ..., "base_url": ..., "port": ..., ...}` on stdout, then serves until stopped. `url` is a one-time link: it opens one tab and expires if not opened within 10 minutes (the page trades the code for the session key, which is never printed). Hand the user that link from stdout; never write it to a file. `server.json` records the key-less `base_url` as `url`.
+- `spine link --root <repo> [--open]`: prints `{"ok": true, "url": "http://127.0.0.1:PORT/#c=<code>", "link": ...}`, a new one-time link to the running server (for another tab, or when a link expired or was already used). Fails (exit 1) if no server is running.
+- `spine status --root <repo>`: phase, live trace, pending messages, claimed-but-unanswered and lapsed claims, active items, ledger sync state, server (its key-less URL; `spine link` prints a link to open).
 - `spine wait --root <repo> [--timeout S]`: block until the browser sends something or a claim lapses, then claim it (for harnesses that wake when a background command exits). A timeout exits 4.
 - `spine render --root <repo> [--adopt]`: write the ledger. It refuses if `ledger.md` matches no log prefix, unless `--adopt`.
 - `spine stop --root <repo>`: stops the server and returns once it has exited and removed `server.json` (up to 5 s; otherwise `"stopped": false` with the reason).
-- `spine pane --root <repo> [--split below|right|left|above] [--ratio 30] [--open] [--no-nudge]` (optional; only if you use Rex, a terminal multiplexer): runs `serve --status on` in a new split beside the agent's pane, with nudges aimed at the agent's pane (not the new one). Its stdout `url` has no key: the keyed link is printed in the new pane, and `--open` opens it in the browser. Outside Rex it refuses and says to run `serve --status on` in a terminal of your own.
+- `spine pane --root <repo> [--split below|right|left|above] [--ratio 30] [--open] [--no-nudge]` (optional; only if you use Rex, a terminal multiplexer): runs `serve --status on` in a new split beside the agent's pane, with nudges aimed at the agent's pane (not the new one). Its stdout `url` has no key: a one-time link is printed in the new pane, `--open` opens it in the browser, and `spine link` prints another. Outside Rex it refuses and says to run `serve --status on` in a terminal of your own.
 - Tests (in a checkout of the spine-spec repo): `cargo test --workspace`.
 
 ### Exit codes

@@ -49,8 +49,8 @@ results differed, all deliberate:
   smuggling hardening, DESIGN.md).
 
 One later change is also applied by the harness rather than by editing the fixture: `status`
-adds a `link` note to a running server's entry (the session key is only in the link `serve`
-prints; see DESIGN.md). `cli_golden.rs` inserts that note into the recorded `status` output where
+adds a `link` note to a running server's entry (the session key is never printed: a tab gets it
+through a one-time link from `serve` or `spine link`; see DESIGN.md). `cli_golden.rs` inserts that note into the recorded `status` output where
 a server is shown (re-encoding it losslessly) and asserts this happens for exactly 1 step.
 
 One step is recorded with spine's result rather than the reference's (the generator's `KNOWN`

@@ -23,7 +23,12 @@ pub struct Paths {
     pub server_json: PathBuf,
     pub notes: PathBuf,
     pub waiters: PathBuf,
+    /// The Unix socket `spine link` asks a running server for a one-time link on.
+    pub link_sock: PathBuf,
 }
+
+/// The link socket's name in the runtime directory.
+pub const LINK_SOCK: &str = "link.sock";
 
 impl Paths {
     /// `name` selects a spec in a repo with several; `None` is the default spec.
@@ -51,6 +56,7 @@ impl Paths {
             server_json: runtime.join("server.json"),
             notes: runtime.join("notes.json"),
             waiters: runtime.join("waiters"),
+            link_sock: runtime.join(LINK_SOCK),
             runtime,
             spine_dir,
             spec_dir,
@@ -82,8 +88,9 @@ impl Paths {
     /// Each is opened relative to its (already checked) parent with `O_NOFOLLOW`, must be a real
     /// directory owned by this user, and is chmodded through its descriptor, so nothing is
     /// created, chmodded or written through a symlink someone planted. `.gitignore` is created
-    /// exclusively and, if present, must be a regular file of ours.
-    pub fn ensure_runtime(&self) -> Result<()> {
+    /// exclusively and, if present, must be a regular file of ours. Returns the runtime
+    /// directory, opened that way.
+    pub fn ensure_runtime(&self) -> Result<OwnedFd> {
         let root = rustix::fs::open(
             &self.root,
             OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
@@ -100,7 +107,7 @@ impl Paths {
             true,
         )?;
         private_subdir(&runtime, "waiters", &self.waiters, false)?;
-        Ok(())
+        Ok(runtime)
     }
 }
 

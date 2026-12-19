@@ -237,18 +237,18 @@ fn pane_runs_rex_split_and_waits_for_the_server() {
     assert_eq!(out["rex"], serde_json::json!({"block": "b:2"}));
     assert_eq!(out["nudges"], true);
     // `pane` can't know the session key (it never leaves the server process): its `url` is the
-    // key-less base, and `link` says where the keyed link is.
+    // key-less base, and `link` says how to get a one-time link.
     let url = out["url"].as_str().unwrap();
     assert!(
         url.starts_with("http://127.0.0.1:") && !url.contains('#'),
         "{url}"
     );
     assert!(
-        out["link"].as_str().unwrap().contains("spine pane"),
+        out["link"].as_str().unwrap().contains("spine link"),
         "{out}"
     );
     let argv = read(&log);
-    assert!(!argv.contains("#t=") && !argv.contains("token"), "{argv}");
+    assert!(!argv.contains("#c=") && !argv.contains("token"), "{argv}");
     assert!(
         argv.contains("--rex-block\nb:1\n") && argv.contains("--ratio\n40\n"),
         "{argv}"

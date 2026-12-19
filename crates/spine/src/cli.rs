@@ -7,6 +7,8 @@ use crate::error::{EXIT_CODES, EXIT_INTERNAL, EXIT_OK, EXIT_TIMEOUT, Error, Resu
 use crate::fsx::{
     FileLock, read_log_lines, read_text, write_atomic, write_nofollow, write_private,
 };
+use crate::linksock;
+use crate::pair::{Pairing, one_time_link, random_urlsafe};
 use crate::paths::{Paths, exists, find_root};
 use crate::proc::{pid_alive, py_int_of, run, spawn_thread, terminate};
 use crate::py::py_float;
@@ -86,7 +88,7 @@ struct Sub {
     opts: &'static [Opt],
 }
 
-const SUBS: [Sub; 9] = [
+const SUBS: [Sub; 10] = [
     Sub {
         name: "serve",
         help: "run the localhost UI",
@@ -172,6 +174,11 @@ const SUBS: [Sub; 9] = [
         name: "stop",
         help: "stop the running server",
         opts: &[ROOT, NAME],
+    },
+    Sub {
+        name: "link",
+        help: "print a new one-time link to the running server's UI (each link opens one tab)",
+        opts: &[ROOT, NAME, flag("--open", "also open it in the browser")],
     },
     Sub {
         name: "api",
@@ -557,8 +564,8 @@ fn key<'a>(m: &'a Map<String, Value>, k: &str) -> Result<&'a Value> {
 
 fn already_running(paths: &Paths, running: &Map<String, Value>) -> Result<Error> {
     Ok(Error::rejected(format!(
-        "a /spine server for {} is already running at {} (pid {}); open the link its `serve` \
-         printed, which carries the session key",
+        "a /spine server for {} is already running at {} (pid {}); `spine link` prints a \
+         one-time link to it",
         paths.ledger_name(),
         str_of(Some(key(running, "url")?)),
         str_of(Some(key(running, "pid")?))
@@ -566,31 +573,11 @@ fn already_running(paths: &Paths, running: &Map<String, Value>) -> Result<Error>
 }
 
 /// What `status` says about a running server's URL, which carries no key.
-const LINK_NOTE: &str =
-    "url has no session key: open the link `spine serve` printed (http://127.0.0.1:PORT/#t=...)";
+const LINK_NOTE: &str = "url has no session key: run `spine link` for a one-time link to open";
 
-/// The URL a person opens: the session key rides in the fragment, which browsers never send.
-fn session_link(base_url: &str, token: &str) -> String {
-    format!("{base_url}/#t={token}")
-}
-
-/// `secrets.token_urlsafe(32)`.
-fn token_urlsafe() -> Result<String> {
-    random_urlsafe::<32>()
-}
-
-/// `N` random bytes from `/dev/urandom`, URL-safe base64 without padding.
-fn random_urlsafe<const N: usize>() -> Result<String> {
-    let mut bytes = [0u8; N];
-    std::fs::File::open("/dev/urandom")
-        .and_then(|mut f| f.read_exact(&mut bytes))
-        .map_err(|e| Error::io_at(&e, Path::new("/dev/urandom")))?;
-    Ok(spine_wire::base64(&bytes)
-        .replace('+', "-")
-        .replace('/', "_")
-        .trim_end_matches('=')
-        .to_string())
-}
+/// What `serve` and `link` say about the link they print.
+const ONE_TIME_NOTE: &str = "url is a one-time link: it opens one browser tab, and expires if not \
+     opened within 10 minutes. For another, run `spine link`.";
 
 fn open_browser(url: &str) -> Result<()> {
     let opener = if cfg!(target_os = "macos") {
@@ -622,6 +609,7 @@ fn run_command(args: &Args, ctx: &Ctx) -> Result<i32> {
         "status" => cmd_status(args, ctx),
         "render" => cmd_render(args),
         "stop" => cmd_stop(args),
+        "link" => cmd_link(args),
         "api" => cmd_api(args),
         other => Err(Error::invariant(format!("unknown subcommand {other}"))),
     }
@@ -713,7 +701,7 @@ fn cmd_serve(args: &Args, ctx: &Ctx) -> Result<i32> {
         program_path()?,
     ));
     runtime.store.load()?; // fail fast on a corrupt log before binding
-    let token = token_urlsafe()?;
+    let pairing = Arc::new(Pairing::new(random_urlsafe::<32>()?));
     let server_id = random_urlsafe::<16>()?;
     let port = args.int("--port", 0)?;
     let port = u16::try_from(port)
@@ -721,7 +709,7 @@ fn cmd_serve(args: &Args, ctx: &Ctx) -> Result<i32> {
     let server = Server::bind(
         port,
         Arc::clone(&runtime),
-        token.clone(),
+        Arc::clone(&pairing),
         server_id.clone(),
         Limits::default(),
     )
@@ -753,22 +741,30 @@ fn cmd_serve(args: &Args, ctx: &Ctx) -> Result<i32> {
     on_disk.insert("server_id".into(), Value::from(server_id));
     let mut body = dumps(&Value::Object(on_disk), &server_json_opts);
     body.push('\n');
-    {
+    let link_listener = {
         // Check and claim under the runtime lock, so of two servers starting at once exactly
         // one writes server.json and the other refuses.
         let _flock = FileLock::acquire(&paths)?;
         if let Some(running) = server_info(&paths)? {
             return Err(already_running(&paths, &running)?);
         }
-        write_private(&paths.server_json, body.as_bytes())?;
-    }
+        // No other thread runs yet, as `linksock::bind` needs.
+        let sock = linksock::bind(&paths)?;
+        if let Err(e) = write_private(&paths.server_json, body.as_bytes()) {
+            return Err(linksock::remove(&paths).err().unwrap_or(e));
+        }
+        sock
+    };
     let stop = Arc::new(AtomicBool::new(false));
     // From here on server.json is ours: whatever fails, it is removed on the way out.
     let served = (|| -> Result<()> {
         let mut shown = info;
-        // The one place the token is shown: in the fragment, which browsers never send to the
-        // server. `base_url` (also in server.json, as `url`) carries no key.
-        shown.insert("url".into(), Value::from(session_link(&url, &token)));
+        // The token itself is never shown: the link carries a one-time code for it, in the
+        // fragment, which browsers never send. `base_url` (also in server.json, as `url`) carries
+        // neither.
+        let first = one_time_link(&url, &pairing.mint()?);
+        shown.insert("url".into(), Value::from(first.clone()));
+        shown.insert("link".into(), Value::from(ONE_TIME_NOTE));
         shown.insert("base_url".into(), Value::from(url.clone()));
         shown.insert(
             "log".into(),
@@ -794,8 +790,19 @@ fn cmd_serve(args: &Args, ctx: &Ctx) -> Result<i32> {
                 ));
             }
         })?;
+        let (minter, link_stop, base) = (Arc::clone(&pairing), Arc::clone(&stop), url.clone());
+        spawn_thread("spine-link", move || {
+            if let Err(e) = linksock::serve(&link_listener, &minter, &base, &link_stop) {
+                // `spine link` stops working; the server and its open tabs carry on.
+                report(&format!(
+                    "[spine] the link socket failed, so `spine link` won't work until a restart: {}\n",
+                    crate::error::py_os_error(&e).1
+                ));
+            }
+        })?;
         if args.has("--open") {
-            open_browser(&session_link(&url, &token))?;
+            // The opener's argv (visible to `ps`) carries a code that is spent once the tab opens.
+            open_browser(&first)?;
         }
         server.serve(&stop).map_err(|e| Error::io(&e))
     })();
@@ -806,8 +813,26 @@ fn cmd_serve(args: &Args, ctx: &Ctx) -> Result<i32> {
         // done/error records outlive the process; clear ours on a clean stop
         result = result.and(s.close());
     }
-    let cleanup = remove_own_server_json(&paths);
+    // server.json was ours until now, so link.sock is too.
+    let cleanup = linksock::remove(&paths).and(remove_own_server_json(&paths));
     result.and(cleanup)?;
+    Ok(EXIT_OK)
+}
+
+fn cmd_link(args: &Args) -> Result<i32> {
+    let paths = paths_of(args)?;
+    if server_info(&paths)?.is_none() {
+        return Err(Error::rejected(format!(
+            "no /spine server is running for {}; start one with `spine serve {}`",
+            paths.ledger_name(),
+            paths.cli_args()
+        )));
+    }
+    let link = linksock::request(&paths)?;
+    if args.has("--open") {
+        open_browser(&link)?;
+    }
+    emit(&json!({"ok": true, "url": link, "link": ONE_TIME_NOTE}))?;
     Ok(EXIT_OK)
 }
 
@@ -907,9 +932,11 @@ fn cmd_pane(args: &Args) -> Result<i32> {
     out.insert(
         "link".into(),
         Value::from(if args.has("--open") {
-            "the link with the session key is printed in the spine pane and was opened in the browser"
+            "a one-time link was printed in the spine pane and opened in the browser; `url` has no \
+             key. For another tab, run `spine link`."
         } else {
-            "the link with the session key (#t=...) is printed in the spine pane; `url` has no key"
+            "`url` has no key: run `spine link` for a one-time link to open (the spine pane also \
+             printed one)"
         }),
     );
     out.insert("pid".into(), key(&info, "pid")?.clone());

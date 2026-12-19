@@ -6,8 +6,9 @@ spine is an agent skill plus a small CLI and browser UI. An AI coding agent prop
 
 > **Status:** early. The `spine` binary is a Rust port of an earlier Python implementation; it is held to that implementation's behaviour by frozen corpora recorded from it, which are now the reference (see [DESIGN.md](DESIGN.md)).
 
-<!-- DEMO GIF PLACEHOLDER: replace with a short recording of a session (agent pushes a scenario, user rules, ledger updates).
-     ![A spine session](docs/demo.gif) -->
+![A spine session: the agent drafts a boundary, the user rules on scenarios in the browser, and each ruling lands in the ledger](docs/demo.gif)
+
+*A real session, recorded headlessly: the worked example in [`examples/notes-sync/`](examples/notes-sync/), whose ledger is [here](examples/notes-sync/docs/spec/ledger.md).*
 
 ## Why
 
@@ -32,7 +33,7 @@ A spec is settled when you would be happy with **any** program that satisfies it
 
 Inside a repository the session runs in a live browser UI served on localhost: the boundary, the property ranking and every earlier ruling stay on screen while you rule, and you can challenge an item or propose a change to the draft at any time. Outside a repository the agent asks the same questions through its harness's multiple-choice prompt.
 
-The full method is in [`skills/spine/SKILL.md`](skills/spine/SKILL.md), and there is an illustrated walkthrough in [`skills/spine/references/how-it-works.html`](skills/spine/references/how-it-works.html).
+For a complete small session, with a conflict between two rulings and how it was resolved, see the worked example in [`examples/notes-sync/`](examples/notes-sync/). The full method is in [`skills/spine/SKILL.md`](skills/spine/SKILL.md), and there is an illustrated walkthrough in [`skills/spine/references/how-it-works.html`](skills/spine/references/how-it-works.html).
 
 ## Install
 
@@ -117,6 +118,8 @@ The ledger shows one ceiling per axis: the weakest active label.
 | `crates/` | The Rust implementation: `spine-core` (pure transition function), `spine-wire` (parsing, log encoding, rendering), `spine` (the CLI and server; crate `spine-spec`) |
 | `ui/` | The browser UI, embedded in the binary |
 | `skills/spine/` | The agent skill and its references |
+| `examples/notes-sync/` | A worked example: a recorded session and the ledger it produced |
+| `scripts/demo/` | Records the worked example and `docs/demo.gif` from a real session (Node, headless Chromium) |
 | `.claude-plugin/` | Claude Code plugin and marketplace manifests |
 | `DESIGN.md` | Crate rules, the frozen reference corpora, exit codes |
 

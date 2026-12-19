@@ -2,12 +2,14 @@
 //!
 //! Hardening, as the reference: bound to 127.0.0.1 only; `Host` must name this loopback port
 //! (DNS-rebinding defence); cross-site requests are refused by `Sec-Fetch-Site` and `Origin`; the
-//! API needs the per-process token, which `serve` prints once in the URL fragment (`#t=...`) and
-//! which is never served, logged or written to disk; the page is served with a strict CSP.
+//! API needs the per-process token, which is never printed, served in the page, logged or written
+//! to disk: a tab gets it by redeeming a one-time link's code at `/api/pair` (see [`crate::pair`]);
+//! the page is served with a strict CSP.
 
 use crate::error::{Error, report};
 use crate::http::{Conn, Deadlines, Length, ReadOutcome, Request};
 use crate::notes::set_note;
+use crate::pair::{Pairing, Redemption};
 use crate::py::compare_digest;
 use crate::runtime::Runtime;
 use crate::{MAX_BODY, UI_HTML};
@@ -65,7 +67,7 @@ pub struct Server {
 struct Handler {
     port: u16,
     runtime: Arc<Runtime>,
-    token: String,
+    pairing: Arc<Pairing>,
     /// Served unauthenticated at `/server-id` so `spine stop` can tell this server from a
     /// process that reused its pid. Not a secret (it grants nothing); never the token.
     server_id: String,
@@ -128,7 +130,7 @@ impl Server {
     pub fn bind(
         port: u16,
         runtime: Arc<Runtime>,
-        token: String,
+        pairing: Arc<Pairing>,
         server_id: String,
         limits: Limits,
     ) -> io::Result<Server> {
@@ -149,7 +151,7 @@ impl Server {
             handler: Arc::new(Handler {
                 port,
                 runtime,
-                token,
+                pairing,
                 server_id,
                 deadlines: Deadlines {
                     head: limits.head_deadline,
@@ -298,7 +300,10 @@ impl Handler {
                 "comparing strings with non-ASCII characters is not supported",
             )));
         }
-        Ok(compare_digest(got.as_bytes(), self.token.as_bytes()))
+        Ok(compare_digest(
+            got.as_bytes(),
+            self.pairing.token().as_bytes(),
+        ))
     }
 
     fn json(&self, conn: &mut Conn, code: u16, data: &Value) -> Handled {
@@ -406,7 +411,10 @@ impl Handler {
     }
 
     fn do_post(&self, conn: &mut Conn, req: &Request) -> Handled {
-        if !self.origin_ok(req, false) || !self.token_ok(req, false)? {
+        let path = req.path.split('?').next().unwrap_or("");
+        // `/api/pair` is how a tab gets the token, so it is the one call that can't need it.
+        let pairing = path == "/api/pair";
+        if !self.origin_ok(req, false) || (!pairing && !self.token_ok(req, false)?) {
             return self.error(conn, 403, "forbidden");
         }
         let ctype = req.header("Content-Type").unwrap_or("");
@@ -432,8 +440,10 @@ impl Handler {
         let Value::Object(body) = body else {
             return self.error(conn, 400, "JSON body must be an object");
         };
+        if pairing {
+            return self.pair(conn, body.get("code"));
+        }
         let rt = &self.runtime;
-        let path = req.path.split('?').next().unwrap_or("");
         let result = match path {
             "/api/command" => rt.user_command(body.get("command")).map(|out| {
                 let mut m = Map::new();
@@ -472,6 +482,42 @@ impl Handler {
     }
 }
 
+impl Handler {
+    /// Redeem a one-time link's code for the session token.
+    fn pair(&self, conn: &mut Conn, code: Option<&Value>) -> Handled {
+        let Some(code) = code.and_then(Value::as_str).filter(|c| !c.is_empty()) else {
+            return self.error(conn, 400, "code must be a non-empty string");
+        };
+        let redeemed = self.pairing.redeem(code).map_err(Abort::Uncaught)?;
+        let (status, msg) = match redeemed {
+            Redemption::Paired => {
+                let mut m = Map::new();
+                m.insert("token".into(), Value::from(self.pairing.token()));
+                return self.json(conn, 200, &Value::Object(m));
+            }
+            Redemption::AlreadyUsed => {
+                // Someone opened this link before; if it wasn't this person, the session key is out.
+                report(
+                    "[spine] a one-time link was opened a second time; if you didn't open it twice, stop this server (`spine stop`)\n",
+                );
+                (
+                    409,
+                    "this link was already used: each link opens one tab. If you didn't open it before, someone else may have; stop the server (`spine stop`). For another tab, run `spine link`.",
+                )
+            }
+            Redemption::Expired => (
+                410,
+                "this link expired before it was opened; run `spine link` for a new one.",
+            ),
+            Redemption::Unknown => (
+                401,
+                "this server didn't issue this link (it may have been restarted); run `spine link` for a new one.",
+            ),
+        };
+        self.error(conn, status, msg)
+    }
+}
+
 fn phrase(code: u16) -> &'static str {
     match code {
         200 => "OK",
@@ -480,6 +526,7 @@ fn phrase(code: u16) -> &'static str {
         403 => "Forbidden",
         404 => "Not Found",
         409 => "Conflict",
+        410 => "Gone",
         413 => "Content Too Large",
         415 => "Unsupported Media Type",
         500 => "Internal Server Error",

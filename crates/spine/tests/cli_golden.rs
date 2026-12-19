@@ -140,10 +140,10 @@ const TYPED_KINDS: [&str; 4] = [
 /// can't quietly start covering other steps.
 const EXPECTED_DELIBERATE: usize = 3;
 
-/// What `status` adds to a running server's entry (the session key is only in the link `serve`
-/// printed, never in `server.json`).
+/// What `status` adds to a running server's entry (the session key is never in `server.json`;
+/// a tab gets it through a one-time link).
 const STATUS_LINK_NOTE: &str =
-    "url has no session key: open the link `spine serve` printed (http://127.0.0.1:PORT/#t=...)";
+    "url has no session key: run `spine link` for a one-time link to open";
 
 /// Steps where `status` shows a running server (the reference saw pid 1 as alive).
 const EXPECTED_LINK_NOTES: usize = 1;

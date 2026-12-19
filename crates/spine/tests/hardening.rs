@@ -686,8 +686,14 @@ fn in_process(limits: spine_spec::server::Limits) -> InProc {
         "/bin/spine".into(),
     ));
     let token = "t".repeat(43);
-    let server =
-        spine_spec::server::Server::bind(0, rt, token.clone(), "id".into(), limits).unwrap();
+    let server = spine_spec::server::Server::bind(
+        0,
+        rt,
+        Arc::new(spine_spec::pair::Pairing::new(token.clone())),
+        "id".into(),
+        limits,
+    )
+    .unwrap();
     let port = server.port();
     let stop = Arc::new(AtomicBool::new(false));
     let flag = Arc::clone(&stop);
