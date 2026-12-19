@@ -724,7 +724,12 @@ fn a_trickled_request_head_hits_the_overall_deadline() {
             closed = true;
             break;
         }
-        c.set_read_timeout(Some(Duration::from_millis(1))).unwrap();
+        // Once the server has closed the connection, macOS refuses the socket option itself
+        // (EINVAL) before any read can report end of stream; that is the close we are waiting for.
+        if c.set_read_timeout(Some(Duration::from_millis(1))).is_err() {
+            closed = true;
+            break;
+        }
         let mut b = [0u8; 1];
         if matches!(c.read(&mut b), Ok(0)) {
             closed = true;
