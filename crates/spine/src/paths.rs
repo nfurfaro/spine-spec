@@ -73,6 +73,17 @@ impl Paths {
         out
     }
 
+    /// `spine <sub>` for this spec, as hints to a person or agent spell it: with `--name` for a
+    /// named spec, so following the hint reaches this spec and not the default one. No `--root`:
+    /// hints are read in the repo, where the default root is right, and a path would only clutter
+    /// them.
+    pub fn command(&self, sub: &str) -> String {
+        match &self.name {
+            Some(n) => format!("spine {sub} --name {n}"),
+            None => format!("spine {sub}"),
+        }
+    }
+
     /// The log's file name (`ledger.events.jsonl`), as the rendered ledger cites it.
     pub fn log_name(&self) -> String {
         file_name(&self.log)
@@ -250,9 +261,11 @@ mod tests {
         assert_eq!(p.ledger, PathBuf::from("/r/docs/spec/billing_ledger.md"));
         assert_eq!(p.runtime, PathBuf::from("/r/.spine/billing"));
         assert_eq!(p.cli_args(), "--root /r --name billing");
+        assert_eq!(p.command("link"), "spine link --name billing");
         let d = Paths::new(Path::new("/r"), None).unwrap();
         assert_eq!(d.log_name(), "ledger.events.jsonl");
         assert_eq!(d.ledger_name(), "ledger.md");
+        assert_eq!(d.command("link"), "spine link");
         assert_eq!(d.runtime, PathBuf::from("/r/.spine/default"));
         for bad in ["../x", "Billing", "ledger", "default", &"a".repeat(41), ""] {
             assert!(Paths::new(Path::new("/r"), Some(bad)).is_err(), "{bad}");

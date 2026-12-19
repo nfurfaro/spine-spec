@@ -132,9 +132,11 @@ pub fn request(paths: &Paths) -> Result<String> {
     let dir = paths.ensure_runtime()?;
     let unreachable = |e: &Error| {
         Error::rejected(format!(
-            "the running server isn't answering on {} ({}); restart it with `spine stop` and `spine serve`",
+            "the running server isn't answering on {} ({}); restart it with `{}` and `{}`",
             paths.link_sock.display(),
-            e.message()
+            e.message(),
+            paths.command("stop"),
+            paths.command("serve")
         ))
     };
     let mut stream = in_dir(&dir, &paths.link_sock, || UnixStream::connect(LINK_SOCK))
