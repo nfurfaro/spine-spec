@@ -706,6 +706,75 @@ fn in_process(limits: spine_spec::server::Limits) -> InProc {
     }
 }
 
+/// A background `wait` must not outlive the session: when the server it saw goes away, it says so
+/// and exits, and an unbounded `wait` that never sees a server gives up after a grace period.
+#[test]
+fn wait_ends_when_the_server_stops_or_never_comes() {
+    let repo = TempRepo::new();
+    let root = repo.root_str();
+    let served = serve(&root);
+    let waiter = std::thread::spawn({
+        let root = root.clone();
+        move || spine(&["wait", "--root", &root], None)
+    });
+    // Let the waiter see the server (its heartbeat appears once its loop runs), then stop it.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while std::fs::read_dir(repo.paths().waiters)
+        .map(|d| d.count())
+        .unwrap_or(0)
+        == 0
+    {
+        assert!(Instant::now() < deadline, "no heartbeat");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    std::thread::sleep(Duration::from_millis(600));
+    let started = Instant::now();
+    let stop = spine(&["stop", "--root", &root], None);
+    assert_eq!(stdout_json(&stop)["stopped"], true);
+    let out = waiter.join().unwrap();
+    assert!(
+        started.elapsed() < Duration::from_secs(5),
+        "the waiter outlived the server by {:?}",
+        started.elapsed()
+    );
+    assert_eq!(out.status.code(), Some(0));
+    let v = stdout_json(&out);
+    assert_eq!((&v["stopped"], &v["messages"]), (&json!(true), &json!([])));
+    assert!(
+        v["note"]
+            .as_str()
+            .unwrap()
+            .starts_with("the server stopped")
+    );
+    assert_eq!(
+        std::fs::read_dir(repo.paths().waiters).unwrap().count(),
+        0,
+        "the heartbeat is removed"
+    );
+    drop(served);
+
+    // No server at all: a bounded wait still times out (exit 4, as before) ...
+    let bounded = spine(&["wait", "--root", &root, "--timeout", "0.3"], None);
+    assert_eq!(bounded.status.code(), Some(4));
+    // ... and an unbounded one gives up after the grace period instead of waiting forever.
+    let started = Instant::now();
+    let unbounded = spine(&["wait", "--root", &root], None);
+    let took = started.elapsed();
+    assert!(
+        took >= Duration::from_secs(10) && took < Duration::from_secs(14),
+        "{took:?}"
+    );
+    assert_eq!(unbounded.status.code(), Some(0));
+    let v = stdout_json(&unbounded);
+    assert_eq!(v["stopped"], true);
+    assert!(
+        v["note"]
+            .as_str()
+            .unwrap()
+            .starts_with("no server is running")
+    );
+}
+
 #[test]
 fn a_trickled_request_head_hits_the_overall_deadline() {
     let s = in_process(spine_spec::server::Limits {
