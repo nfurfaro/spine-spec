@@ -343,7 +343,7 @@ pub static COMMAND_SPECS: [CommandSpec; 12] = [
         ty: CommandType::ClaimMessages,
         actor: "agent",
         phases: "any",
-        summary: "Claim every pending message (prefer `spine.py inbox --claim`, which prints full context).",
+        summary: "Claim every pending message (prefer `spine inbox --claim`, which prints full context).",
         fields: &[],
     },
     CommandSpec {

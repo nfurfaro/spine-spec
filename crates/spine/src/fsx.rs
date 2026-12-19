@@ -135,7 +135,25 @@ pub fn read_log_lines(log: &Path) -> Result<Vec<String>> {
             log.display()
         )));
     }
-    let text = decode_utf8(data)?;
+    // Not UTF-8 is corruption like a partial or blank line, located the same way (exit 3, not 70).
+    let text = match String::from_utf8(data) {
+        Ok(t) => t,
+        Err(e) => {
+            let bytes = e.as_bytes();
+            let pos = e.utf8_error().valid_up_to();
+            let line_start = bytes[..pos]
+                .iter()
+                .rposition(|&b| b == b'\n')
+                .map_or(0, |i| i + 1);
+            let line = bytes[..pos].iter().filter(|&&b| b == b'\n').count() + 1;
+            return Err(Error::corrupt(format!(
+                "{} line {line} is not valid UTF-8 (byte 0x{:02x} at column {}). Fix or truncate it by hand.",
+                log.display(),
+                bytes[pos],
+                pos - line_start + 1
+            )));
+        }
+    };
     let mut lines: Vec<String> = text.split('\n').map(str::to_string).collect();
     lines.pop();
     for (n, line) in lines.iter().enumerate() {

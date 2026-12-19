@@ -26,7 +26,14 @@ that stops an existing log from replaying is a breaking change.
 - CI on Linux and macOS: formatting, clippy, and the Rust tests (including both frozen
   corpora).
 
-### Changed (behaviour; parity corpus v3)
+### Changed (behaviour; parity corpus v4, CLI fixture v3)
+
+- An event log that is not valid UTF-8 is a corrupt log (exit 3), named like a partial or
+  blank line: `<log> line 6 is not valid UTF-8 (byte 0xff at column 13). Fix or truncate it
+  by hand.` It was an unclassified `UnicodeDecodeError` (exit 70). Six recorded CLI steps
+  changed (fixture v3).
+- `api describe claim_messages` says ``prefer `spine inbox --claim` `` (it still named
+  `spine.py`). One recorded line in each corpus changed (parity corpus v4).
 
 - Timestamps take ASCII digits `0-9` only. The Python reference accepted any Unicode
   decimal digit (`٢٠٢٦-…`, `２026-…`); those are now `not ISO-8601 with an offset`

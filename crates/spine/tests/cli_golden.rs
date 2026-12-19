@@ -3,7 +3,7 @@
 //! error kind and message on stderr (argparse usage errors: exit code only), and the same log and
 //! ledger bytes. Paths and wall-clock timestamps are normalized.
 //!
-//! The fixture (`fixtures/cli_golden.jsonl.gz`, version 2) was recorded from the bug-fixed Python
+//! The fixture (`fixtures/cli_golden.jsonl.gz`, version 3) was recorded from the bug-fixed Python
 //! reference before it was removed; `fixtures/README.md` says how. Like the core corpus
 //! (`crates/spine-wire/tests/corpus/`), it is permanent: a difference is a behaviour change in the
 //! shell. Ops: `cli` (run the binary), `user` (a browser command applied through the store),
@@ -135,9 +135,10 @@ const TYPED_KINDS: [&str; 4] = [
 
 /// The steps the reference recorded as an uncaught exception (exit 1, an exception class that is
 /// not one of spine's kinds), which spine deliberately exits 70 for (DESIGN.md, "Exit codes"):
-/// `do --file` on a missing file, two malformed `server.json`s, and six commands over a log with
-/// invalid UTF-8. Pinned so the rule can't quietly start covering other steps.
-const EXPECTED_DELIBERATE: usize = 9;
+/// `do --file` on a missing file and two malformed `server.json`s. (Six commands over a log with
+/// invalid UTF-8 were here too until fixture v3 made them a corrupt log, exit 3.) Pinned so the rule
+/// can't quietly start covering other steps.
+const EXPECTED_DELIBERATE: usize = 3;
 
 /// What `status` adds to a running server's entry (the session key is only in the link `serve`
 /// printed, never in `server.json`).

@@ -42,7 +42,8 @@ results differed, all deliberate:
   `JSONDecodeError`, `ValueError` for a malformed `server.json`, `UnicodeDecodeError` for a log with
   invalid UTF-8). spine prints the same kind and message as one JSON line and exits 70. The fixture
   holds the reference's exit 1; `cli_golden.rs` expects 70 for exactly these steps (an exit-1
-  error whose kind is not one of spine's four) and asserts there are 9.
+  error whose kind is not one of spine's four) and asserts how many there are: 9 in version 2,
+  3 since version 3 (the six invalid-UTF-8 steps became a corrupt log; see below).
 - 5 HTTP requests (the generator's HTTP comparison is not recorded here; `tests/http.rs` and
   `tests/hardening.rs` cover the server): rejected POSTs carry `Connection: close` (request
   smuggling hardening, DESIGN.md).
@@ -65,3 +66,16 @@ whose logs carry fresh wall-clock timestamps): a list- or object-typed `type` is
 actor 'robot'`) instead of an uncaught `ValueError`; `status --name 'ok\n'` is `SpineInvalid`
 instead of succeeding; and the old-log walks differ because the corpus generator's v2 mutator
 shifts the random stream.
+
+## Version 3: hand edits
+
+With no reference left to re-record from, version 3 edits the fixture in place:
+
+- The six `corrupt logs: invalid utf8` CLI steps expect a corrupt log (exit 3, `SpineCorrupt`,
+  `<ROOT>/docs/spec/ledger.events.jsonl line 6 is not valid UTF-8 (byte 0xff at column 13). Fix or
+  truncate it by hand.`; for `do`, prefixed `command 0 of 1 failed (0 applied): ` as for every
+  other corrupt log) instead of `UnicodeDecodeError`.
+- The two `api` steps whose output includes the `claim_messages` summary say
+  ``prefer `spine inbox --claim` `` instead of naming `spine.py`.
+
+Every other line is byte-identical to version 2.
