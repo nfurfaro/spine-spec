@@ -22,6 +22,14 @@ that stops an existing log from replaying is a breaking change.
   against the model and code evidence levels it has reached), and a light/dark toggle.
 - The `/spine` agent skill under `skills/spine/`, packaged as a Claude Code plugin
   with a marketplace manifest.
+- `spine skill show [file]` and `spine skill list`: the agent guide (the method and
+  its reference files, now under `guide/`) is embedded in the binary. The installed
+  skill (`skills/spine/SKILL.md`) is a stub that runs `spine skill show`, so the
+  instructions an agent follows cannot drift from the binary that executes them. The
+  skill therefore needs the binary even for a session without the browser UI.
+  `skill show` prints the file as is; it is the one command whose success output is
+  not JSON.
+- `spine --version`.
 - A worked example (`examples/notes-sync/`): a recorded session and the ledger it
   produced, checked by a test that its log still renders to it; and the README's demo
   GIF, both recorded from a real session by `scripts/demo/record.mjs`.

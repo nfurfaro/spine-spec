@@ -55,7 +55,7 @@ Bounded checking says "no violation within K steps." An inductive invariant says
 - Only for **safety** properties whose target tier is `Quint` or `proved`. Skip liveness.
 - It is agent work. Do not involve the user unless step 3 below applies.
 
-**Try synthesis first (if the Veil container is available).** Quint 0.35.0's Veil backend can search for the helper lemmas itself (`#updr`, IC3/PDR-style; not an LLM). It lives in a sandbox image, built once from `references/veil/Dockerfile` (any Docker-compatible runtime; ~7.5 GB, ~10 min; `docker build -t spine-veil:0.35.0 references/veil`). The spec is piped in on stdin, so no folder is shared and the container has no network:
+**Try synthesis first (if the Veil container is available).** Quint 0.35.0's Veil backend can search for the helper lemmas itself (`#updr`, IC3/PDR-style; not an LLM). It lives in a sandbox image, built once from `references/veil/Dockerfile` (any Docker-compatible runtime; ~7.5 GB, ~10 min; `spine skill show references/veil/Dockerfile | docker build -t spine-veil:0.35.0 -`). The spec is piped in on stdin, so no folder is shared and the container has no network:
 ```sh
 docker run -i --rm --network none --cap-drop ALL --security-opt no-new-privileges --memory 3g spine-veil:0.35.0 \
   sh -c 'mkdir w && cd w && cat > spine.qnt && quint verify spine.qnt --backend veil --synthesize-invariant inv' < docs/spec/spine.qnt

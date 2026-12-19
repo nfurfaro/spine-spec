@@ -65,6 +65,7 @@ Deliberate, and small:
 - HTTP responses carry no `Server` header (Python sent `BaseHTTP/0.6 Python/x.y`); every other header, status line and body matches.
 - JSON input with `NaN`/`Infinity` (accepted by Python's `json.loads`) is rejected as invalid JSON: `serde_json::Value` cannot hold it (a documented `pyjson` gap).
 - `fsync` is plain `fsync(2)` as in Python (not `F_FULLFSYNC` on macOS). Unlike Python, the directory is also fsynced after each atomic rename (`server.json`, `notes.json`, `ledger.md`) and after the log file is created.
+- `skill` (`show`, `list`) and `--version` are new: the reference had neither. `skill show` writes an embedded guide file to stdout unchanged, so it is the one command whose success output is not JSON; `skill list` and every error follow the usual JSON contract. The top-level usage line gains `[--version]`.
 
 Hardening, where the reference had the same bug (security and robustness win over parity):
 
