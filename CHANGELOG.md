@@ -22,6 +22,9 @@ that stops an existing log from replaying is a breaking change.
   against the model and code evidence levels it has reached), and a light/dark toggle.
 - The `/spine` agent skill under `skills/spine/`, packaged as a Claude Code plugin
   with a marketplace manifest.
+- A worked example (`examples/notes-sync/`): a recorded session and the ledger it
+  produced, checked by a test that its log still renders to it; and the README's demo
+  GIF, both recorded from a real session by `scripts/demo/record.mjs`.
 - `spine link`: prints a new one-time link to the running server's UI (see Security).
 - Dual licensing under MIT OR Apache-2.0.
 - CI on Linux and macOS: formatting, clippy, and the Rust tests (including both frozen

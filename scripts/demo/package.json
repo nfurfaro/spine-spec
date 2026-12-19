@@ -1,0 +1,15 @@
+{
+  "name": "spine-demo",
+  "private": true,
+  "description": "Records the README demo GIF and the worked example ledger from a real spine session.",
+  "type": "module",
+  "license": "MIT OR Apache-2.0",
+  "scripts": {
+    "record": "node record.mjs"
+  },
+  "dependencies": {
+    "gifenc": "1.0.3",
+    "playwright-core": "1.66.0",
+    "pngjs": "7.0.0"
+  }
+}
