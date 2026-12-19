@@ -163,6 +163,17 @@ Then, in the repository you want to specify, ask for the skill by name ("use the
 omp -p --wait-async "Use the spine skill: a seat reservation core for a small venue box office"
 ```
 
+#### Codex
+
+Tested with Codex CLI 0.163.0 in `codex exec`. Codex reads the same `~/.agents/skills/` directory, so the symlink above is all it needs. It runs `spine serve` as a long-running command and blocks on `spine wait` in the foreground, so it needs no background wake-up; when the server stops, `wait` reports it and Codex ends the session.
+
+```sh
+codex exec -s workspace-write -c sandbox_workspace_write.network_access=true \
+  "Use the spine skill: a seat reservation core for a small venue box office"
+```
+
+The test ran with the workspace-write sandbox and network access enabled, since the server listens on localhost and writes `docs/spec/` and `.spine/` inside the repository. Whether a stricter sandbox also works was not tried.
+
 ### Rex (optional)
 
 If you use Rex, a terminal multiplexer, `spine pane` runs the server in a split beside the agent's pane, badges the tab when your ruling is needed, and nudges the agent when you answer. Everything works without it.
